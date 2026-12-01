@@ -5,6 +5,12 @@ import CreatableSelect from "react-select/creatable";
 import { State, City } from "country-state-city";
 import { RxCross2 } from "react-icons/rx";
 import { getValidAccessToken } from "../../utils/authUtils";
+import {
+  EMPTY_MODEL_DETAILS,
+  pickModelDetails,
+  buildModelDetailsPayload,
+  ModelDetailsFields,
+} from "./ModelDetailsFields";
 
 const PARKING_SITE_TYPES = [
   "Two-Post Hydraulic Stack Parking",
@@ -182,6 +188,7 @@ export default function AddSiteModal({
     owner_name: "",
     owner_contact: "",
     status: "Active",
+    ...EMPTY_MODEL_DETAILS,
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -228,6 +235,7 @@ export default function AddSiteModal({
           owner_name: initialData.owner_name || customer?.contact_person || "",
           owner_contact: initialData.owner_contact || customer?.contact_number || "",
           status: initialData.status || "Active",
+          ...pickModelDetails(initialData),
         });
       } else {
         setFormData({
@@ -243,6 +251,7 @@ export default function AddSiteModal({
           owner_name: customer?.contact_person || "",
           owner_contact: customer?.contact_number || "",
           status: "Active",
+          ...EMPTY_MODEL_DETAILS,
         });
       }
     }
@@ -286,6 +295,7 @@ export default function AddSiteModal({
       owner_name: formData.owner_name.trim(),
       owner_contact: formData.owner_contact.trim(),
       status: formData.status,
+      ...buildModelDetailsPayload(formData),
     };
 
     try {
@@ -333,7 +343,7 @@ export default function AddSiteModal({
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-2 sm:p-4 animate-fade-in">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-100 max-w-2xl w-full mx-auto my-auto sm:my-8 relative max-h-[96vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl shadow-xl border border-slate-100 max-w-3xl w-full mx-auto my-auto sm:my-8 relative max-h-[96vh] sm:max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header Bar matching AddLeadForm */}
         <div className="bg-white px-4 sm:px-6 py-3.5 sm:py-4 flex justify-between items-start border-b border-slate-100 gap-2">
           <div className="min-w-0 flex-1">
@@ -593,6 +603,15 @@ export default function AddSiteModal({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                 />
               </div>
+
+              {/* Model Details (System Data in mm) for this Site */}
+              <ModelDetailsFields
+                className="md:col-span-2"
+                values={formData}
+                onChange={(field, val) =>
+                  setFormData((prev) => ({ ...prev, [field]: val }))
+                }
+              />
             </div>
 
             {/* Modal Footer Buttons matching AddLeadForm */}

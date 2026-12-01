@@ -56,6 +56,14 @@ class CustomerSiteReadOnlySerializer(serializers.ModelSerializer):
             "pincode",
             "owner_name",
             "owner_contact",
+            "model",
+            "width",
+            "length",
+            "height",
+            "pit_depth",
+            "types_of_car",
+            "weight",
+            "remark",
             "status",
         ]
 

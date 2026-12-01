@@ -159,9 +159,15 @@ class StaffViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save()
 
-    @action(detail=False, methods=['get'], url_path='all' , permission_classes=[IsAuthenticated])
+    @action(detail=False, methods=['get'], url_path='all', permission_classes=[IsAuthenticated])
     def all_staff(self, request):
         queryset = self.filter_queryset(self.get_queryset())
+        if request.query_params.get('exclude_technician', '').lower() in ('1', 'true', 'yes'):
+            queryset = queryset.exclude(role__name__icontains='technician')
+        exclude_roles = request.query_params.get('exclude_roles', '')
+        if exclude_roles:
+            for role_name in [r.strip() for r in exclude_roles.split(',') if r.strip()]:
+                queryset = queryset.exclude(role__name__iexact=role_name)
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 

@@ -659,6 +659,14 @@ class ProjectSerializer(serializers.ModelSerializer):
             "pincode": obj.site.pincode,
             "capacity_cars": obj.site.capacity_cars,
             "amount": str(obj.site.amount) if obj.site.amount is not None else "0",
+            "model": obj.site.model or "",
+            "width": obj.site.width or "",
+            "length": obj.site.length or "",
+            "height": obj.site.height or "",
+            "pit_depth": obj.site.pit_depth or "",
+            "types_of_car": obj.site.types_of_car or "",
+            "weight": obj.site.weight or "",
+            "remark": obj.site.remark or "",
         }
 
     class Meta:

@@ -38,6 +38,7 @@ import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
 import AddSiteModal from "./AddSiteModal";
 import TableView from "../TableView";
+import { ModelDetailsSummary } from "./ModelDetailsFields";
 
 export default function CustomerDetailView({
   customer,
@@ -459,6 +460,18 @@ export default function CustomerDetailView({
           </span>
         ),
         className: "whitespace-nowrap",
+      },
+      {
+        key: "model_details",
+        label: "Model Details (mm)",
+        render: (site) => {
+          const summary = <ModelDetailsSummary data={site} variant="table" />;
+          const hasAny =
+            site.model || site.width || site.length || site.height ||
+            site.pit_depth || site.types_of_car || site.weight || site.remark;
+          return hasAny ? summary : <span className="text-slate-400 text-xs">—</span>;
+        },
+        className: "min-w-[180px]",
       },
       {
         key: "capacity_cars",
@@ -1348,6 +1361,11 @@ export default function CustomerDetailView({
                   ₹{parseFloat(selectedSite.amount).toLocaleString("en-IN")}
                 </span>
               ) : null}
+              {selectedSite.model && (
+                <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-semibold">
+                  Model: {selectedSite.model}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -1919,6 +1937,7 @@ export default function CustomerDetailView({
                             </p>
                           )}
                         </div>
+                        <ModelDetailsSummary data={site} />
                       </div>
 
                       <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] gap-1 flex-wrap">
@@ -2256,6 +2275,9 @@ export default function CustomerDetailView({
                               </a>
                             )}
                           </div>
+
+                          {/* Model Details (System Data in mm) */}
+                          <ModelDetailsSummary data={site} />
                         </div>
 
                         {/* Card Action Footer */}

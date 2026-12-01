@@ -3,6 +3,7 @@ import { RxCross2 } from "react-icons/rx";
 import Swal from "sweetalert2";
 import { useUserRole } from "../../hooks/useAuth";
 import { promptAndConvertLeadToCustomer } from "../../utils/leadConversion";
+import { isTechnicianRole, mapNonTechnicianStaffOptions } from "../../utils/staffUtils";
 import { State, City } from "country-state-city";
 import Select from "react-select";
 import {
@@ -15,6 +16,13 @@ import {
   MdCheckCircle,
   MdClose,
 } from "react-icons/md";
+import {
+  EMPTY_MODEL_DETAILS,
+  pickModelDetails,
+  buildModelDetailsPayload,
+  ModelDetailsFields,
+  ModelDetailsSummary,
+} from "../customers/ModelDetailsFields";
 
 const PARKING_SITE_TYPES = [
   "Two-Post Hydraulic Stack Parking",
@@ -98,6 +106,7 @@ const initialSiteForm = {
   owner_name: "",
   owner_contact: "",
   status: "Active",
+  ...EMPTY_MODEL_DETAILS,
 };
 
 export default function AddLeadForm({
@@ -112,7 +121,7 @@ export default function AddLeadForm({
   const API_URL = `${BASE_API}/lead/lead/`;
   const PRODUCT_API_URL = `${BASE_API}/product/products/`;
   const CUSTOMER_API_URL = `${BASE_API}/lead/customer/?limit=1000`;
-  const STAFF_API_URL = `${BASE_API}/auth/staff/all/`;
+  const STAFF_API_URL = `${BASE_API}/auth/staff/all/?exclude_technician=true`;
   const SITE_API_URL = `${BASE_API}/api/site/`;
 
   const states = useMemo(() => State.getStatesOfCountry("IN"), []);
@@ -328,15 +337,7 @@ export default function AddLeadForm({
         return res.json();
       })
       .then((data) => {
-        const items = Array.isArray(data) ? data : data.results ?? [];
-        setStaffOptions(
-          items.map((u) => ({
-            id: u.id,
-            name: `${u.first_name} ${u.last_name}`.trim() || u.email || u.mobile_no,
-            email: u.email,
-            mobile: u.mobile_no,
-          }))
-        );
+        setStaffOptions(mapNonTechnicianStaffOptions(data));
       })
       .catch((err) => {
         if (err?.name !== "AbortError") {
@@ -501,7 +502,7 @@ export default function AddLeadForm({
         industry_type_other: "",
         expected_budget: "",
         priority: "",
-        assigned_executive: !isAdmin && userInfo?.id ? userInfo.id : "",
+        assigned_executive: !isAdmin && userInfo?.id && !isTechnicianRole(userInfo) ? userInfo.id : "",
         followup_date: "",
         pipeline_stage: "new_lead",
         status: "open",
@@ -765,6 +766,7 @@ export default function AddLeadForm({
       owner_name: s.owner_name || "",
       owner_contact: s.owner_contact || "",
       status: s.status || "Active",
+      ...pickModelDetails(s),
       _autoCalculated: false,
     });
     setEditingSiteIndex(index);
@@ -940,6 +942,7 @@ export default function AddLeadForm({
             owner_name: site.owner_name || "",
             owner_contact: site.owner_contact || "",
             status: site.status || "Active",
+            ...buildModelDetailsPayload(site),
           };
 
           try {
@@ -1863,6 +1866,16 @@ export default function AddLeadForm({
                             className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                           />
                         </div>
+
+                        {/* Model Details (System Data in mm) */}
+                        <ModelDetailsFields
+                          className="md:col-span-2"
+                          compact
+                          values={siteForm}
+                          onChange={(field, val) =>
+                            setSiteForm((prev) => ({ ...prev, [field]: val }))
+                          }
+                        />
                       </div>
 
                       {/* Sub-form action buttons */}
@@ -1975,6 +1988,7 @@ export default function AddLeadForm({
                                 ))}
                               </div>
                             )}
+                            <ModelDetailsSummary data={site} />
                           </div>
 
                           {/* Right side: Amount and actions */}
@@ -2050,6 +2064,7 @@ export default function AddLeadForm({
                       ))}
                       {!isAdmin &&
                         userInfo?.id &&
+                        !isTechnicianRole(userInfo) &&
                         !staffOptions.some((s) => String(s.id) === String(userInfo.id)) && (
                           <option value={userInfo.id}>
                             {userInfo.full_name ||

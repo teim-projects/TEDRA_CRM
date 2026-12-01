@@ -18,6 +18,14 @@ import {
   MdClose,
 } from "react-icons/md";
 import { useUserRole } from "../../hooks/useAuth";
+import { isTechnicianRole, mapNonTechnicianStaffOptions } from "../../utils/staffUtils";
+import {
+  EMPTY_MODEL_DETAILS,
+  pickModelDetails,
+  buildModelDetailsPayload,
+  ModelDetailsFields,
+  ModelDetailsSummary,
+} from "./ModelDetailsFields";
 
 const PARKING_TYPES = [
   "Two-Post Hydraulic Stack Parking",
@@ -86,6 +94,7 @@ const initialSiteForm = {
   owner_name: "",
   owner_contact: "",
   status: "Active",
+  ...EMPTY_MODEL_DETAILS,
 };
 
 export default function AddCustomerForm({
@@ -103,7 +112,7 @@ export default function AddCustomerForm({
   const API_URL = `${BASE_API}/lead/customer/`;
   const LEAD_API_URL = `${BASE_API}/lead/lead/`;
   const PRODUCT_API_URL = `${BASE_API}/product/products/`;
-  const STAFF_API_URL = `${BASE_API}/auth/staff/all/`;
+  const STAFF_API_URL = `${BASE_API}/auth/staff/all/?exclude_technician=true`;
   const SITE_API_URL = `${BASE_API}/api/site/`;
 
   const [formData, setFormData] = useState({
@@ -227,15 +236,7 @@ export default function AddCustomerForm({
         return res.json();
       })
       .then((data) => {
-        const items = Array.isArray(data) ? data : data.results ?? [];
-        setStaffOptions(
-          items.map((u) => ({
-            id: u.id,
-            name: `${u.first_name} ${u.last_name}`.trim() || u.email || u.mobile_no,
-            email: u.email,
-            mobile: u.mobile_no,
-          }))
-        );
+        setStaffOptions(mapNonTechnicianStaffOptions(data));
       })
       .catch((err) => {
         if (err?.name !== "AbortError") {
@@ -426,7 +427,7 @@ export default function AddCustomerForm({
         msme_number: "",
         payment_terms: "",
         project_value: "",
-        sales_executive: !isAdmin && userInfo?.id ? userInfo.id : "",
+        sales_executive: !isAdmin && userInfo?.id && !isTechnicianRole(userInfo) ? userInfo.id : "",
         amc_start_date: "",
         amc_end_date: "",
         customer_status: "prospect",
@@ -590,6 +591,7 @@ export default function AddCustomerForm({
     setSiteForm({
       ...initialSiteForm,
       ...target,
+      ...pickModelDetails(target),
       products: Array.isArray(target.products) ? target.products : [],
     });
     setEditingSiteIndex(index);
@@ -782,6 +784,7 @@ export default function AddCustomerForm({
             owner_name: site.owner_name || "",
             owner_contact: site.owner_contact || "",
             status: site.status || "Active",
+            ...buildModelDetailsPayload(site),
           };
 
           try {
@@ -1193,6 +1196,7 @@ export default function AddCustomerForm({
                       ))}
                       {!isAdmin &&
                         userInfo?.id &&
+                        !isTechnicianRole(userInfo) &&
                         !staffOptions.some((s) => String(s.id) === String(userInfo.id)) && (
                           <option value={userInfo.id}>
                             {userInfo.full_name ||
@@ -1503,6 +1507,16 @@ export default function AddCustomerForm({
                           className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                         />
                       </div>
+
+                      {/* Model Details (System Data in mm) for this Site */}
+                      <ModelDetailsFields
+                        className="sm:col-span-2 md:col-span-3"
+                        compact
+                        values={siteForm}
+                        onChange={(field, val) =>
+                          setSiteForm((prev) => ({ ...prev, [field]: val }))
+                        }
+                      />
                     </div>
 
                     {/* Action buttons */}
@@ -1628,6 +1642,7 @@ export default function AddCustomerForm({
                               )}
                             </p>
                           )}
+                          <ModelDetailsSummary data={site} />
                         </div>
 
                         {/* Footer actions */}
