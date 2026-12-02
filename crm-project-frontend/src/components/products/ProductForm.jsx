@@ -582,37 +582,27 @@ const ProductForm = ({ open, onClose, productId, baseApi, token, onSuccess }) =>
                                 name="description"
                                 value={formData.description}
                                 onChange={handleChange}
-                                rows={3}
-                                placeholder="e.g. Hello. Hii. Say something."
+                                rows={6}
+                                placeholder="Enter product description paragraphs (press Enter to start a new paragraph)..."
                                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-sky-500 text-slate-800 bg-white"
                             />
                             <p className="text-[11px] text-slate-400 mt-1">
-                                💡 <strong className="text-slate-600">Bullet Format:</strong> End each point/sentence with a period (<code className="bg-slate-100 px-1 rounded text-sky-600 font-bold">.</code>) to format it into separate bullet points in Quotations & PDFs.
+                                <strong className="text-slate-600">Paragraph Format:</strong> Press <code className="bg-slate-100 px-1 rounded text-sky-600 font-semibold">Enter</code> to separate paragraphs. Each paragraph is rendered cleanly on Page 3 of the Quotation PDF.
                             </p>
 
                             {formData.description && formData.description.trim().length > 0 && (
-                                <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Live Bullet Preview:</p>
-                                    <ul className="space-y-1">
-                                        {(() => {
-                                            const raw = formData.description.trim();
-                                            const parts = raw.split('.');
-                                            const bullets = [];
-                                            parts.forEach(p => {
-                                                const c = p.replace(/\s+/g, ' ').trim();
-                                                if (c) bullets.push(c + '.');
-                                            });
-                                            if (!raw.endsWith('.') && bullets.length > 0) {
-                                                bullets[bullets.length - 1] = bullets[bullets.length - 1].replace(/\.$/, '');
-                                            }
-                                            return bullets.map((b, i) => (
-                                                <li key={i} className="text-xs text-slate-700 flex items-start gap-1.5">
-                                                    <span className="text-sky-500 font-bold leading-none mt-0.5">•</span>
-                                                    <span>{b}</span>
-                                                </li>
-                                            ));
-                                        })()}
-                                    </ul>
+                                <div className="mt-2 p-3.5 bg-white border border-slate-200 rounded-lg shadow-2xs">
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Live Quotation Preview:</p>
+                                    <div className="space-y-2.5 text-xs text-slate-800 leading-relaxed text-justify" style={{ fontFamily: 'Cambria, Georgia, "Times New Roman", serif' }}>
+                                        {formData.description
+                                            .trim()
+                                            .split(/\r?\n+/)
+                                            .map((p) => p.trim())
+                                            .filter(Boolean)
+                                            .map((para, i) => (
+                                                <p key={i}>{para}</p>
+                                            ))}
+                                    </div>
                                 </div>
                             )}
                         </div>

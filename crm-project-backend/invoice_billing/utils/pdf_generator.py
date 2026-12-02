@@ -118,8 +118,9 @@ def build_invoice_pdf_context(invoice):
     # Signature base64
     signature_base64 = ""
     candidate_sig_paths = [
-        r"S:\installers\Downloads\aksn sign.png",
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_sign.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'aksn-sign.png'),
+        r"S:\installers\Downloads\aksn sign.png",
         r"S:\installers\Downloads\aksn-sign.png",
     ]
     for spath in candidate_sig_paths:
@@ -132,6 +133,16 @@ def build_invoice_pdf_context(invoice):
             except Exception as err:
                 logger.error(f"Error encoding signature from {spath}: {err}")
 
+    # Stamp base64
+    stamp_base64 = ""
+    stamp_path = os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_stamp.png')
+    if os.path.exists(stamp_path):
+        try:
+            with open(stamp_path, 'rb') as stf:
+                stamp_base64 = "data:image/png;base64," + base64.b64encode(stf.read()).decode('utf-8')
+        except Exception as err:
+            logger.error(f"Error encoding stamp from {stamp_path}: {err}")
+
     return {
         'invoice': invoice,
         'items_list': items_list,
@@ -143,6 +154,7 @@ def build_invoice_pdf_context(invoice):
         'payment_mode_display': payment_mode_display,
         'logo_base64': logo_base64,
         'signature_base64': signature_base64,
+        'stamp_base64': stamp_base64,
         'bank_name': bank_name,
         'bank_account_no': bank_account_no,
         'bank_ifsc': bank_ifsc,

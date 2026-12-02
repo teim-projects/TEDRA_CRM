@@ -3,6 +3,7 @@ import { useNavigate, useParams, useLocation } from "react-router-dom";
 import axios from "axios";
 import Swal from "sweetalert2";
 import { RxCross2 } from "react-icons/rx";
+import { MoreVertical } from "lucide-react";
 import Select from "react-select";
 
 const BASE_API = import.meta.env.VITE_BASE_API_URL ?? "http://127.0.0.1:8000";
@@ -29,10 +30,23 @@ export default function TermsForm() {
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
+  const [openCellMenu, setOpenCellMenu] = useState(null);
+
+  useEffect(() => {
+    if (!openCellMenu) return;
+    const closeMenu = () => setOpenCellMenu(null);
+    window.addEventListener("mousedown", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [openCellMenu]);
   
   const [formData, setFormData] = useState({
     name: "",
     description: "",
+    table_data: null,
     category: presetCategoryId || "",
     is_default: false,
     is_active: true,
@@ -72,6 +86,7 @@ export default function TermsForm() {
         setFormData({
           name: res.data.name || "",
           description: res.data.description || "",
+          table_data: res.data.table_data || null,
           category: res.data.category || "",
           is_default: res.data.is_default || false,
           is_active: res.data.is_active !== undefined ? res.data.is_active : true,
@@ -132,6 +147,7 @@ export default function TermsForm() {
       const payload = {
         name: formData.name.trim(),
         description: formData.description.trim(),
+        table_data: formData.table_data || null,
         category: parseInt(formData.category),
         is_default: formData.is_default,
         is_active: formData.is_active,
@@ -170,12 +186,194 @@ export default function TermsForm() {
     }
   };
 
+  const isSplitCell = (cell) => cell && typeof cell === "object" && Array.isArray(cell.subRows);
+  const getCellColspan = (cell) =>
+    cell && typeof cell === "object" && Number(cell.colspan) > 1 ? Number(cell.colspan) : 1;
+  const getCellText = (cell) => {
+    if (typeof cell === "string") return cell;
+    if (cell && typeof cell === "object" && typeof cell.text === "string") return cell.text;
+    return "";
+  };
+
+  const updateTermTableRows = (updater) => {
+    setFormData((prev) => {
+      if (!prev.table_data) return prev;
+      return {
+        ...prev,
+        table_data: {
+          ...prev.table_data,
+          rows: updater(prev.table_data.rows || []),
+        },
+      };
+    });
+  };
+
+  const handleTermCellChange = (rIdx, cIdx, val) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const span = getCellColspan(copy[cIdx]);
+        copy[cIdx] = span > 1 ? { text: val, colspan: span } : val;
+        return copy;
+      })
+    );
+  };
+
+  const handleTermMergeNeighbor = (rIdx, cIdx, direction) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const targetIdx = direction === "left" ? cIdx - 1 : cIdx;
+        const absorbIdx = targetIdx + 1;
+        if (targetIdx < 0 || absorbIdx >= copy.length) return r;
+        const leftCell = copy[targetIdx];
+        const rightCell = copy[absorbIdx];
+        const combinedSpan = getCellColspan(leftCell) + getCellColspan(rightCell);
+        if (isSplitCell(leftCell)) {
+          copy[targetIdx] = { ...leftCell, colspan: combinedSpan };
+        } else if (isSplitCell(rightCell)) {
+          copy[targetIdx] = { ...rightCell, colspan: combinedSpan };
+        } else {
+          const mergedText = [getCellText(leftCell).trim(), getCellText(rightCell).trim()]
+            .filter(Boolean)
+            .join(" ");
+          copy[targetIdx] = { text: mergedText, colspan: combinedSpan };
+        }
+        copy.splice(absorbIdx, 1);
+        return copy;
+      })
+    );
+  };
+
+  const handleTermUnmerge = (rIdx, cIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        const span = getCellColspan(cell);
+        if (span <= 1) return r;
+        const firstCell = isSplitCell(cell) ? { subRows: cell.subRows } : getCellText(cell);
+        copy.splice(cIdx, 1, firstCell, ...Array(span - 1).fill(""));
+        return copy;
+      })
+    );
+  };
+
+  const handleTermSplitCell = (rIdx, cIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const span = getCellColspan(copy[cIdx]);
+        const currentVal = getCellText(copy[cIdx]);
+        copy[cIdx] = span > 1 ? { subRows: [[currentVal, ""]], colspan: span } : { subRows: [[currentVal, ""]] };
+        return copy;
+      })
+    );
+  };
+
+  const handleTermMergeBackSplit = (rIdx, cIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell)) return r;
+        const flat = cell.subRows
+          .map((sr) => sr.filter((x) => x && x.trim()).join(": "))
+          .filter(Boolean)
+          .join(" | ");
+        const span = getCellColspan(cell);
+        copy[cIdx] = span > 1 ? { text: flat, colspan: span } : flat;
+        return copy;
+      })
+    );
+  };
+
+  const handleTermAddSubRow = (rIdx, cIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell)) return r;
+        const cols = cell.subRows[0]?.length || 2;
+        copy[cIdx] = { ...cell, subRows: [...cell.subRows, Array(cols).fill("")] };
+        return copy;
+      })
+    );
+  };
+
+  const handleTermDeleteSubRow = (rIdx, cIdx, srIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell)) return r;
+        if (cell.subRows.length <= 1) {
+          const span = getCellColspan(cell);
+          const val = cell.subRows[0]?.[0] || "";
+          copy[cIdx] = span > 1 ? { text: val, colspan: span } : val;
+        } else {
+          copy[cIdx] = { ...cell, subRows: cell.subRows.filter((_, i) => i !== srIdx) };
+        }
+        return copy;
+      })
+    );
+  };
+
+  const handleTermAddSubCol = (rIdx, cIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell)) return r;
+        copy[cIdx] = { ...cell, subRows: cell.subRows.map((sr) => [...sr, ""]) };
+        return copy;
+      })
+    );
+  };
+
+  const handleTermDeleteSubCol = (rIdx, cIdx, scIdx) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell) || (cell.subRows[0]?.length || 0) <= 1) return r;
+        copy[cIdx] = { ...cell, subRows: cell.subRows.map((sr) => sr.filter((_, i) => i !== scIdx)) };
+        return copy;
+      })
+    );
+  };
+
+  const handleTermSubCellChange = (rIdx, cIdx, srIdx, scIdx, val) => {
+    updateTermTableRows((rows) =>
+      rows.map((r, ri) => {
+        if (ri !== rIdx) return r;
+        const copy = [...r];
+        const cell = copy[cIdx];
+        if (!isSplitCell(cell)) return r;
+        copy[cIdx] = {
+          ...cell,
+          subRows: cell.subRows.map((sr, i) => (i === srIdx ? sr.map((sv, j) => (j === scIdx ? val : sv)) : sr)),
+        };
+        return copy;
+      })
+    );
+  };
+
   // ✅ Determine if category should be hidden/disabled
   const isCategoryPreset = !!presetCategoryId && !isEdit;
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-fade-in">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-100 max-w-2xl w-full mx-auto my-8 relative max-h-[90vh] flex flex-col overflow-hidden">
+      <div className={`bg-white rounded-xl shadow-xl border border-slate-100 ${formData.table_data ? "max-w-3xl" : "max-w-2xl"} w-full mx-auto my-8 relative max-h-[90vh] flex flex-col overflow-hidden transition-all`}>
         {/* Header */}
         <div className="bg-white px-6 pt-6 pb-2 flex justify-between items-start">
           <div>
@@ -267,7 +465,32 @@ export default function TermsForm() {
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-600">Description</label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-600">Description</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (formData.table_data) {
+                        setFormData((prev) => ({ ...prev, table_data: null }));
+                      } else {
+                        setFormData((prev) => ({
+                          ...prev,
+                          table_data: {
+                            headers: ["%", "TERMS"],
+                            rows: [["50", "Advance payment along with the LOI OR purchase order."]],
+                          },
+                        }));
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                      formData.table_data
+                        ? "bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100"
+                        : "bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100"
+                    }`}
+                  >
+                    {formData.table_data ? "Remove Table" : "+ Add Table"}
+                  </button>
+                </div>
                 <textarea
                   name="description"
                   value={formData.description}
@@ -277,6 +500,298 @@ export default function TermsForm() {
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                 />
               </div>
+
+              {formData.table_data && (
+                <div className="space-y-2 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700">Term Table</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            table_data: {
+                              headers: [...prev.table_data.headers, `Column ${prev.table_data.headers.length + 1}`],
+                              rows: prev.table_data.rows.map((r) => [...r, ""]),
+                            },
+                          }))
+                        }
+                        className="px-2 py-1 bg-white border border-slate-200 hover:border-sky-400 text-[11px] font-semibold text-sky-700 rounded-lg cursor-pointer"
+                      >
+                        + Add Column
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            table_data: {
+                              ...prev.table_data,
+                              rows: [...prev.table_data.rows, Array(prev.table_data.headers.length).fill("")],
+                            },
+                          }))
+                        }
+                        className="px-2 py-1 bg-white border border-slate-200 hover:border-emerald-400 text-[11px] font-semibold text-emerald-700 rounded-lg cursor-pointer"
+                      >
+                        + Add Row
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto border border-slate-800 rounded-lg bg-white">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="bg-[#0070c0] text-white">
+                          {(formData.table_data.headers || []).map((h, cIdx) => (
+                            <th key={cIdx} className="p-2 border border-slate-800">
+                              <div className="flex items-center justify-between gap-1">
+                                <input
+                                  type="text"
+                                  value={h}
+                                  onChange={(e) => {
+                                    const headers = [...formData.table_data.headers];
+                                    headers[cIdx] = e.target.value;
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      table_data: { ...prev.table_data, headers },
+                                    }));
+                                  }}
+                                  className="bg-transparent text-white font-bold text-xs w-full focus:outline-hidden"
+                                />
+                                {formData.table_data.headers.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const headers = formData.table_data.headers.filter((_, i) => i !== cIdx);
+                                      const rows = formData.table_data.rows.map((r) => r.filter((_, i) => i !== cIdx));
+                                      setFormData((prev) => ({
+                                        ...prev,
+                                        table_data: { headers, rows },
+                                      }));
+                                    }}
+                                    className="text-sky-100 hover:text-white cursor-pointer"
+                                  >
+                                    &times;
+                                  </button>
+                                )}
+                              </div>
+                            </th>
+                          ))}
+                          <th className="w-7 p-1 border border-slate-800"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(formData.table_data.rows || []).map((row, rIdx) => (
+                          <tr key={rIdx} className={rIdx % 2 === 0 ? "bg-[#d9e2f3]" : "bg-[#b4c6e7]"}>
+                            {row.map((cell, cIdx) => {
+                              const cellSpan = getCellColspan(cell);
+                              const cellTextVal = getCellText(cell);
+                              const cellKey = `term-${rIdx}-${cIdx}`;
+                              const isMenuOpen = openCellMenu?.key === cellKey;
+                              return (
+                                <td key={cIdx} colSpan={cellSpan} className={`border border-slate-800 align-middle ${isSplitCell(cell) ? "p-0" : "p-1"}`}>
+                                  {isSplitCell(cell) ? (
+                                    <div>
+                                      <table className="w-full border-collapse">
+                                        <tbody>
+                                          {cell.subRows.map((sr, srIdx) => (
+                                            <tr key={srIdx} className="border-b border-slate-800 last:border-b-0">
+                                              {sr.map((sv, scIdx) => (
+                                                <td key={scIdx} className="p-1 border-r border-slate-800 last:border-r-0">
+                                                  <div className="flex items-center gap-0.5">
+                                                    <input
+                                                      type="text"
+                                                      value={sv}
+                                                      onChange={(e) => handleTermSubCellChange(rIdx, cIdx, srIdx, scIdx, e.target.value)}
+                                                      placeholder="..."
+                                                      className="w-full px-1.5 py-0.5 text-xs text-slate-900 bg-transparent focus:bg-white rounded focus:outline-hidden"
+                                                    />
+                                                    {srIdx === 0 && sr.length > 1 && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => handleTermDeleteSubCol(rIdx, cIdx, scIdx)}
+                                                        className="text-slate-500 hover:text-rose-600 px-0.5 text-[11px] cursor-pointer shrink-0"
+                                                      >
+                                                        &times;
+                                                      </button>
+                                                    )}
+                                                  </div>
+                                                </td>
+                                              ))}
+                                              <td className="w-6 p-0.5 text-center border-l border-slate-800">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleTermDeleteSubRow(rIdx, cIdx, srIdx)}
+                                                  className="text-slate-500 hover:text-rose-600 text-xs cursor-pointer"
+                                                >
+                                                  &times;
+                                                </button>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                      <div className="flex items-center justify-end gap-1.5 px-1.5 py-1 bg-white/60 border-t border-slate-800 text-[10px]">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleTermAddSubCol(rIdx, cIdx)}
+                                          className="px-1.5 py-0.5 bg-white border border-slate-300 hover:border-sky-500 text-sky-700 font-semibold rounded cursor-pointer"
+                                        >
+                                          + Sub-Col
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleTermAddSubRow(rIdx, cIdx)}
+                                          className="px-1.5 py-0.5 bg-white border border-slate-300 hover:border-emerald-500 text-emerald-700 font-semibold rounded cursor-pointer"
+                                        >
+                                          + Sub-Row
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleTermMergeBackSplit(rIdx, cIdx)}
+                                          className="px-1.5 py-0.5 bg-white border border-slate-300 hover:border-rose-400 text-slate-600 hover:text-rose-600 font-medium rounded cursor-pointer"
+                                        >
+                                          Merge
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-1 group">
+                                      <input
+                                        type="text"
+                                        value={cellTextVal}
+                                        onChange={(e) => handleTermCellChange(rIdx, cIdx, e.target.value)}
+                                        placeholder="..."
+                                        className="flex-1 min-w-0 w-full px-2 py-1 text-xs text-slate-900 bg-transparent focus:bg-white rounded focus:outline-hidden"
+                                      />
+                                      <div className="relative shrink-0" onMouseDown={(e) => e.stopPropagation()}>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (isMenuOpen) {
+                                              setOpenCellMenu(null);
+                                              return;
+                                            }
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            setOpenCellMenu({
+                                              key: cellKey,
+                                              top: rect.bottom + 4,
+                                              right: Math.max(8, window.innerWidth - rect.right),
+                                            });
+                                          }}
+                                          className={`p-1 rounded cursor-pointer transition-colors ${
+                                            isMenuOpen
+                                              ? "bg-sky-600 text-white"
+                                              : "text-slate-500 hover:text-slate-900 hover:bg-white/80 opacity-60 group-hover:opacity-100"
+                                          }`}
+                                          title="Cell options (Merge, Split, Tick)"
+                                        >
+                                          <MoreVertical className="w-3.5 h-3.5" />
+                                        </button>
+                                        {isMenuOpen && (
+                                          <div
+                                            style={{
+                                              position: "fixed",
+                                              top: `${openCellMenu.top}px`,
+                                              right: `${openCellMenu.right}px`,
+                                            }}
+                                            className="w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-[9999] text-xs text-slate-700"
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const cur = cellTextVal.trim();
+                                                const nextVal = cur === "✓" ? "" : cur ? `${cur} ✓` : "✓";
+                                                handleTermCellChange(rIdx, cIdx, nextVal);
+                                                setOpenCellMenu(null);
+                                              }}
+                                              className="w-full px-3 py-1.5 text-left hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2 cursor-pointer font-medium"
+                                            >
+                                              <span className="text-emerald-600 font-bold">&#10003;</span>
+                                              <span>{cellTextVal.trim() === "✓" ? "Remove Tick" : "Add Tick (✓)"}</span>
+                                            </button>
+                                            {cIdx > 0 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  handleTermMergeNeighbor(rIdx, cIdx, "left");
+                                                  setOpenCellMenu(null);
+                                                }}
+                                                className="w-full px-3 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 cursor-pointer font-medium"
+                                              >
+                                                <span className="text-indigo-600 font-bold">&larr;</span>
+                                                <span>Merge Left</span>
+                                              </button>
+                                            )}
+                                            {cIdx < row.length - 1 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  handleTermMergeNeighbor(rIdx, cIdx, "right");
+                                                  setOpenCellMenu(null);
+                                                }}
+                                                className="w-full px-3 py-1.5 text-left hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 cursor-pointer font-medium"
+                                              >
+                                                <span className="text-indigo-600 font-bold">&rarr;</span>
+                                                <span>Merge Right</span>
+                                              </button>
+                                            )}
+                                            {cellSpan > 1 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  handleTermUnmerge(rIdx, cIdx);
+                                                  setOpenCellMenu(null);
+                                                }}
+                                                className="w-full px-3 py-1.5 text-left hover:bg-amber-50 hover:text-amber-800 flex items-center gap-2 cursor-pointer font-medium"
+                                              >
+                                                <span className="text-amber-600 font-bold">&harr;</span>
+                                                <span>Unmerge Columns</span>
+                                              </button>
+                                            )}
+                                            <div className="my-1 border-t border-slate-100" />
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                handleTermSplitCell(rIdx, cIdx);
+                                                setOpenCellMenu(null);
+                                              }}
+                                              className="w-full px-3 py-1.5 text-left hover:bg-sky-50 hover:text-sky-700 flex items-center gap-2 cursor-pointer font-medium"
+                                            >
+                                              <span className="text-sky-600 font-bold">+</span>
+                                              <span>Split into Sub-Cells</span>
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </td>
+                              );
+                            })}
+                            <td className="p-1 text-center border border-slate-800">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const rows = formData.table_data.rows.filter((_, ri) => ri !== rIdx);
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    table_data: { ...prev.table_data, rows },
+                                  }));
+                                }}
+                                className="text-slate-600 hover:text-rose-600 cursor-pointer font-bold"
+                              >
+                                &times;
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">

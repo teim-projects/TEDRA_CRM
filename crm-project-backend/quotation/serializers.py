@@ -19,7 +19,7 @@ class TermsConditionsSerializer(serializers.ModelSerializer):
     class Meta:
         model = TermsConditions
         fields = [
-            'id', 'name', 'description', 'category', 'category_name',
+            'id', 'name', 'description', 'table_data', 'category', 'category_name',
             'is_default', 'is_active', 'sort_order', 'created_at', 'updated_at'
         ]
         read_only_fields = ['created_at', 'updated_at']
@@ -47,7 +47,7 @@ class TermCategoryCreateSerializer(serializers.ModelSerializer):
 class TermsConditionsCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = TermsConditions
-        fields = ['id', 'name', 'description', 'category', 'is_default', 'is_active', 'sort_order']
+        fields = ['id', 'name', 'description', 'table_data', 'category', 'is_default', 'is_active', 'sort_order']
 
 
 class BillingDetailSerializer(serializers.ModelSerializer):
@@ -120,6 +120,7 @@ def filter_active_terms(raw_terms):
                 'category_name': matched_obj.category.name if matched_obj.category else term.get('category_name', ''),
                 'name': matched_obj.name,
                 'description': matched_obj.description if matched_obj.description else term.get('description', ''),
+                'table_data': matched_obj.table_data,
             })
     return valid_terms
 

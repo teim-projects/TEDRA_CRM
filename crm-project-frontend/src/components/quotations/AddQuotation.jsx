@@ -181,6 +181,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
   // Single mobile number search
   const [searchingLead, setSearchingLead] = useState(false);
   const [leadFound, setLeadFound] = useState(null);
+  const [leadModelDetails, setLeadModelDetails] = useState(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
   // Field lead search & duplicate selection states (company_name, contact_person, email_address)
@@ -251,6 +252,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                     category_name: cat.name,
                     name: term.name,
                     description: term.description,
+                    table_data: term.table_data || null,
                   });
                 }
               });
@@ -406,6 +408,44 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
 
     loadQuotation();
   }, [id, isEdit]);
+
+  // Fetch Lead / Customer site model details for auto-populating Technical Specifications
+  useEffect(() => {
+    const leadId = formData.lead;
+    const custId = formData.customer;
+    if (!leadId && !custId) {
+      setLeadModelDetails(null);
+      return;
+    }
+    let cancelled = false;
+    const fetchSiteDetails = async () => {
+      try {
+        const params = leadId ? { lead: leadId } : { customer: custId };
+        const res = await api.get("api/site/", { params });
+        const list = normalize(res.data);
+        if (cancelled) return;
+        const withModel = list.find(
+          (s) =>
+            s.model ||
+            s.width ||
+            s.length ||
+            s.height ||
+            s.pit_depth ||
+            s.types_of_car ||
+            s.weight ||
+            s.remark ||
+            s.capacity_cars
+        );
+        setLeadModelDetails(withModel || list[0] || null);
+      } catch (err) {
+        console.error("Failed to fetch site model details:", err);
+      }
+    };
+    fetchSiteDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.lead, formData.customer]);
 
   // Load products catalog
   const fetchProducts = useCallback(async () => {
@@ -899,6 +939,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
           category_name: category.name,
           name: term.name,
           description: term.description,
+          table_data: term.table_data || null,
         },
       ]);
     }
@@ -922,6 +963,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
         category_name: category.name,
         name: t.name,
         description: t.description,
+        table_data: t.table_data || null,
       }));
       setSelectedTerms([...existingOtherCats, ...newCatTerms]);
     }
@@ -936,6 +978,17 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
         return st;
       })
     );
+  };
+
+  const moveSelectedTerm = (idx, direction) => {
+    setSelectedTerms((prev) => {
+      const target = idx + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
   };
 
   const calculateTotals = useMemo(() => {
@@ -1192,11 +1245,10 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
             <button
               type="button"
               onClick={() => setStep(1)}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                step === 1
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-              }`}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${step === 1
+                ? "bg-blue-600 text-white shadow-xs"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                }`}
             >
               <span className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] bg-black/15 font-bold">1</span>
               <span>Parties & Line Items</span>
@@ -1207,11 +1259,10 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
               onClick={() => {
                 if (validateStep1()) setStep(2);
               }}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                step === 2
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-              }`}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${step === 2
+                ? "bg-blue-600 text-white shadow-xs"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                }`}
             >
               <span className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] bg-black/15 font-bold">2</span>
               <span>Technical Scope & Dynamic Sections</span>
@@ -1227,11 +1278,10 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
               onClick={() => {
                 if (validateStep1()) setStep(3);
               }}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                step === 3
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-              }`}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${step === 3
+                ? "bg-blue-600 text-white shadow-xs"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                }`}
             >
               <span className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] bg-black/15 font-bold">3</span>
               <span>Commercial Terms & Conditions</span>
@@ -1645,15 +1695,15 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                                 ship_to_same_as_bill_to: checked,
                                 ...(checked
                                   ? {
-                                      ship_to_company_name: prev.company_name,
-                                      ship_to_contact_person: prev.contact_person,
-                                      ship_to_mobile_number: prev.mobile_number,
-                                      ship_to_email_address: prev.email_address,
-                                      ship_to_address: prev.address,
-                                      ship_to_city: prev.city,
-                                      ship_to_state: prev.state,
-                                      ship_to_gst_number: prev.gst_number,
-                                    }
+                                    ship_to_company_name: prev.company_name,
+                                    ship_to_contact_person: prev.contact_person,
+                                    ship_to_mobile_number: prev.mobile_number,
+                                    ship_to_email_address: prev.email_address,
+                                    ship_to_address: prev.address,
+                                    ship_to_city: prev.city,
+                                    ship_to_state: prev.state,
+                                    ship_to_gst_number: prev.gst_number,
+                                  }
                                   : {}),
                               }));
                             }}
@@ -2038,34 +2088,24 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                                       <div className="text-[10px] text-slate-400">{item.product_code}</div>
                                     )}
                                     <textarea
-                                      rows={2}
+                                      rows={3}
                                       value={item.description || ""}
                                       onChange={(e) =>
                                         updateItem(index, "description", e.target.value)
                                       }
-                                      placeholder="Description (end points with . for bullets)..."
+                                      placeholder="Description (press Enter for paragraphs)..."
                                       className="w-full mt-1 text-[11px] text-slate-600 border border-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white resize-y"
                                     />
                                     {item.description && item.description.trim().length > 0 && (
-                                      <div className="mt-1 space-y-0.5">
-                                        {(() => {
-                                          const raw = item.description.trim();
-                                          const parts = raw.split(".");
-                                          const bullets = [];
-                                          parts.forEach((p) => {
-                                            const c = p.replace(/\s+/g, " ").trim();
-                                            if (c) bullets.push(c + ".");
-                                          });
-                                          if (!raw.endsWith(".") && bullets.length > 0) {
-                                            bullets[bullets.length - 1] = bullets[bullets.length - 1].replace(/\.$/, "");
-                                          }
-                                          return bullets.map((b, i) => (
-                                            <div key={i} className="text-[10px] text-slate-600 flex items-start gap-1">
-                                              <span className="text-blue-500 font-bold leading-none mt-0.5">•</span>
-                                              <span>{b}</span>
-                                            </div>
-                                          ));
-                                        })()}
+                                      <div className="mt-1.5 space-y-1 text-[10.5px] text-slate-600 leading-relaxed text-justify" style={{ fontFamily: 'Cambria, Georgia, "Times New Roman", serif' }}>
+                                        {item.description
+                                          .trim()
+                                          .split(/\r?\n+/)
+                                          .map((p) => p.trim())
+                                          .filter(Boolean)
+                                          .map((para, i) => (
+                                            <p key={i}>{para}</p>
+                                          ))}
                                       </div>
                                     )}
                                   </td>
@@ -2150,8 +2190,8 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                                 {formData.gst_type === "NO_GST"
                                   ? "GST (No GST - 0%):"
                                   : formData.gst_type === "CGST_SGST"
-                                  ? "GST (CGST 9% + SGST 9% = 18%):"
-                                  : "GST (IGST 18%):"}
+                                    ? "GST (CGST 9% + SGST 9% = 18%):"
+                                    : "GST (IGST 18%):"}
                               </td>
                               <td className="px-3 py-1.5 text-right font-semibold text-slate-900">
                                 ₹{calculateTotals.totalGst.toFixed(2)}
@@ -2213,6 +2253,9 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                   <DynamicSectionBuilder
                     sections={customSections}
                     onChange={setCustomSections}
+                    leadModelDetails={leadModelDetails}
+                    selectedItems={items}
+                    availableProducts={availableProducts}
                   />
                 </div>
 
@@ -2359,6 +2402,11 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                                                 Default
                                               </span>
                                             )}
+                                            {term.table_data && (
+                                              <span className="text-[9px] bg-sky-50 text-sky-700 px-1.5 py-0.2 rounded border border-sky-200 font-medium shrink-0">
+                                                Includes Table
+                                              </span>
+                                            )}
                                           </label>
                                           {selected ? (
                                             <textarea
@@ -2389,6 +2437,59 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {selectedTerms.length > 1 && (
+                    <div className="mt-4 p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">
+                          Selected Terms Sequence (Order in Quotation PDF)
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Use arrows to set display order
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {selectedTerms.map((st, stIdx) => (
+                          <div
+                            key={`${st.id || st.name}-${stIdx}`}
+                            className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px] shrink-0">
+                                {stIdx + 1}
+                              </span>
+                              <span className="font-semibold text-slate-800 truncate">{st.name}</span>
+                              {st.category_name && (
+                                <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
+                                  ({st.category_name})
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={stIdx === 0}
+                                onClick={() => moveSelectedTerm(stIdx, -1)}
+                                className="px-2 py-0.5 border border-slate-200 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-700 font-bold cursor-pointer"
+                                title="Move Up"
+                              >
+                                &uarr;
+                              </button>
+                              <button
+                                type="button"
+                                disabled={stIdx === selectedTerms.length - 1}
+                                onClick={() => moveSelectedTerm(stIdx, 1)}
+                                className="px-2 py-0.5 border border-slate-200 rounded bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-700 font-bold cursor-pointer"
+                                title="Move Down"
+                              >
+                                &darr;
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>

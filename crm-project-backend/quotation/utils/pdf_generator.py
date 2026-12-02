@@ -100,16 +100,22 @@ def _build_quotation_pdf_context(quotation, version):
         total_extra_discount += extra_disc_amt
 
         item_desc = (item.description or '').strip()
-        if not item_desc and item.product_id:
-            try:
-                from product_management.models import Product
+        try:
+            from product_management.models import Product
+            prod = None
+            if item.product_id:
                 prod = Product.objects.filter(id=item.product_id).first()
-                if prod and prod.description:
-                    item_desc = prod.description.strip()
-            except Exception:
-                pass
+            if not prod and item.product_name:
+                prod = Product.objects.filter(name__iexact=item.product_name.strip()).first()
+            if prod and prod.description and prod.description.strip():
+                item_desc = prod.description.strip()
+        except Exception:
+            pass
 
         description_bullets = parse_description_bullets(item_desc)
+        description_paragraphs = [
+            p.strip() for p in re.split(r'[\r\n]+', item_desc) if p.strip()
+        ]
 
         formatted_items.append({
             'sr': idx,
@@ -118,6 +124,7 @@ def _build_quotation_pdf_context(quotation, version):
             'hsn_sac_code': item.hsn_sac_code or '',
             'description': item_desc,
             'description_bullets': description_bullets,
+            'description_paragraphs': description_paragraphs,
             'quantity': qty,
             'unit': item.unit or 'NOS',
             'unit_price': rate,
@@ -139,12 +146,27 @@ def _build_quotation_pdf_context(quotation, version):
         gst_percentage = Decimal('18')
 
     # Selected Terms & Conditions (dynamically synchronized with active database master)
+    from quotation.models import TermsConditions
     raw_terms = version.terms_and_conditions or quotation.terms_and_conditions or []
     from quotation.serializers import filter_active_terms
     active_terms_list = filter_active_terms(raw_terms)
+    if not active_terms_list and not raw_terms:
+        default_terms = TermsConditions.objects.filter(
+            is_default=True, is_active=True, category__is_active=True
+        ).select_related('category').order_by('category__sort_order', 'sort_order', 'name')
+        active_terms_list = [
+            {
+                'id': dt.id,
+                'category_id': dt.category_id,
+                'category_name': dt.category.name if dt.category else '',
+                'name': dt.name,
+                'description': dt.description,
+                'table_data': dt.table_data,
+            }
+            for dt in default_terms
+        ]
 
     # Master terms map to ensure latest master description and name are used (for both old and new quotations)
-    from quotation.models import TermsConditions
     master_terms_by_id = {t.id: t for t in TermsConditions.objects.filter(is_active=True, category__is_active=True).select_related('category')}
     master_terms_by_name = {t.name.strip().lower(): t for t in master_terms_by_id.values()}
 
@@ -168,10 +190,48 @@ def _build_quotation_pdf_context(quotation, version):
             display_name = master_obj.name
             term_desc = master_obj.description if master_obj.description else (term.get('description') or '')
             category_name = master_obj.category.name if master_obj.category else term.get('category_name', '')
+            raw_table = getattr(master_obj, 'table_data', None) or term.get('table_data')
         else:
             display_name = term_name
             term_desc = term.get('description') or ''
             category_name = term.get('category_name', '')
+            raw_table = term.get('table_data')
+
+        formatted_table = None
+        if isinstance(raw_table, dict) and raw_table.get('headers'):
+            from django.utils.html import escape as _t_escape
+            def _fmt_term_cell(v):
+                s = str(_t_escape(str(v or '')))
+                s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
+                s = re.sub(r'\[br\]', '<br />', s, flags=re.IGNORECASE)
+                s = re.sub(r'\[(tick|check)\]', '&#10003;', s, flags=re.IGNORECASE)
+                return s.replace('\r\n', '<br />').replace('\n', '<br />')
+
+            formatted_rows = []
+            for row in (raw_table.get('rows') or []):
+                f_row = []
+                for c in row:
+                    if isinstance(c, dict) and isinstance(c.get('subRows'), list):
+                        f_row.append({
+                            'subRows': [[_fmt_term_cell(sv) for sv in sr] for sr in c['subRows']],
+                            'colspan': int(c.get('colspan', 1) or 1),
+                        })
+                    elif isinstance(c, dict):
+                        f_row.append({
+                            'html': _fmt_term_cell(c.get('text', '')),
+                            'colspan': int(c.get('colspan', 1) or 1),
+                        })
+                    else:
+                        f_row.append({
+                            'html': _fmt_term_cell(c),
+                            'colspan': 1,
+                        })
+                formatted_rows.append(f_row)
+
+            formatted_table = {
+                'headers': raw_table.get('headers', []),
+                'rows': formatted_rows,
+            }
 
         term_desc = term_desc.strip()
         bullets = parse_term_bullets(term_desc)
@@ -181,6 +241,7 @@ def _build_quotation_pdf_context(quotation, version):
             'category_name': category_name,
             'description': term_desc,
             'bullets': bullets,
+            'table_data': formatted_table,
         })
 
     # Lead Fallbacks for Client Information
@@ -227,11 +288,12 @@ def _build_quotation_pdf_context(quotation, version):
             except Exception as err:
                 logger.error(f"Error encoding logo from {lpath}: {err}")
 
-    # Encode signature base64 (Checking local static and user downloads folder)
+    # Encode signature base64 (Checking TEDRA signature first, then fallbacks)
     signature_base64 = ""
     candidate_sig_paths = [
-        r"S:\installers\Downloads\aksn sign.png",
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_sign.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'aksn-sign.png'),
+        r"S:\installers\Downloads\aksn sign.png",
         r"S:\installers\Downloads\aksn-sign.png",
     ]
 
@@ -244,6 +306,16 @@ def _build_quotation_pdf_context(quotation, version):
                     break
             except Exception as err:
                 logger.error(f"Error encoding signature from {spath}: {err}")
+
+    # Encode company stamp base64
+    stamp_base64 = ""
+    stamp_path = os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_stamp.png')
+    if os.path.exists(stamp_path):
+        try:
+            with open(stamp_path, 'rb') as stf:
+                stamp_base64 = "data:image/png;base64," + base64.b64encode(stf.read()).decode('utf-8')
+        except Exception as err:
+            logger.error(f"Error encoding stamp from {stamp_path}: {err}")
 
     # Billing / Bank details (Quotation specific or default primary master from Billing app)
     from quotation.models import BillingDetail
@@ -351,7 +423,81 @@ def _build_quotation_pdf_context(quotation, version):
         ship_to_gst = ship_to_gst or gst_number
 
     # Dynamic proposal custom sections
-    custom_sections = getattr(version, 'custom_sections', None) or getattr(quotation, 'custom_sections', None) or []
+    raw_custom_sections = getattr(version, 'custom_sections', None) or getattr(quotation, 'custom_sections', None) or []
+
+    from django.utils.html import escape as html_escape
+
+    def _format_inline_bold(val):
+        if not val:
+            return ""
+        escaped = str(html_escape(str(val)))
+        formatted = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', escaped)
+        formatted = re.sub(r'\[br\]', '<br />', formatted, flags=re.IGNORECASE)
+        formatted = re.sub(r'\[(tick|check)\]', '&#10003;', formatted, flags=re.IGNORECASE)
+        formatted = formatted.replace('\r\n', '<br />').replace('\n', '<br />')
+        return formatted
+
+    custom_sections = []
+    for sec in (raw_custom_sections if isinstance(raw_custom_sections, list) else []):
+        if not isinstance(sec, dict):
+            continue
+        sec_copy = dict(sec)
+        sec_copy['description_html'] = _format_inline_bold(sec.get('description', ''))
+        formatted_blocks = []
+        for blk in (sec.get('blocks') or []):
+            if not isinstance(blk, dict):
+                continue
+            b_copy = dict(blk)
+            b_type = blk.get('type')
+            if b_type in ('paragraph', 'bold', 'note'):
+                b_copy['title_html'] = _format_inline_bold(blk.get('title', ''))
+                b_copy['content_html'] = _format_inline_bold(blk.get('content', ''))
+            elif b_type == 'table':
+                f_rows = []
+                for row in (blk.get('rows') or []):
+                    f_row = []
+                    for cell in row:
+                        if isinstance(cell, dict) and isinstance(cell.get('subRows'), list):
+                            f_sub_rows = [
+                                [_format_inline_bold(sv) for sv in sr]
+                                for sr in cell['subRows']
+                            ]
+                            f_row.append({
+                                'subRows': f_sub_rows,
+                                'colspan': int(cell.get('colspan', 1) or 1),
+                            })
+                        elif isinstance(cell, dict):
+                            f_row.append({
+                                'html': _format_inline_bold(cell.get('text', '')),
+                                'colspan': int(cell.get('colspan', 1) or 1),
+                            })
+                        else:
+                            f_row.append({
+                                'html': _format_inline_bold(cell),
+                                'colspan': 1,
+                            })
+                    f_rows.append(f_row)
+                b_copy['rows'] = f_rows
+            elif b_type == 'bullets':
+                b_copy['title_html'] = _format_inline_bold(blk.get('title', ''))
+                b_copy['intro_html'] = _format_inline_bold(blk.get('intro', ''))
+                f_bullets = []
+                for b_item in (blk.get('bullets') or []):
+                    if isinstance(b_item, dict):
+                        f_bullets.append({
+                            'text_html': _format_inline_bold(b_item.get('text', '')),
+                            'sub_points_html': [_format_inline_bold(sp) for sp in (b_item.get('subPoints') or []) if str(sp).strip()],
+                        })
+                    else:
+                        f_bullets.append({
+                            'text_html': _format_inline_bold(b_item),
+                            'sub_points_html': [],
+                        })
+                b_copy['formatted_bullets'] = f_bullets
+            formatted_blocks.append(b_copy)
+        sec_copy['blocks'] = formatted_blocks
+        custom_sections.append(sec_copy)
+
     plant_capacity = getattr(version, 'plant_capacity', None) or getattr(quotation, 'plant_capacity', '') or ''
     proposal_title = getattr(version, 'proposal_title', None) or getattr(quotation, 'proposal_title', '') or quotation.subject or 'Tower Parking System'
 
@@ -468,6 +614,7 @@ def _build_quotation_pdf_context(quotation, version):
         'billing_detail_contact': billing_detail_contact,
         'qr_code_base64': qr_code_base64,
         'signature_base64': signature_base64,
+        'stamp_base64': stamp_base64,
     }
 
 
