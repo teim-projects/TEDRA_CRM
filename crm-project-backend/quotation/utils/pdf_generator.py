@@ -203,13 +203,14 @@ def _build_quotation_pdf_context(quotation, version):
         c_user = quotation.created_by
         assigned_executive_str = get_user_display_name(c_user)
 
-    # Encode logo base64 (Checking DS Aqua branding logo first, then fallbacks)
+    # Encode logo base64 (Checking TEDRA branding logo first, then fallbacks)
     import os, base64
     logo_base64 = ""
     candidate_logo_paths = [
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'TEDRA_LOGO.jpeg'),
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'ds_aqua_logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'ds_aqua_logo.jpg'),
-        r"S:\installers\Downloads\D_S_Logo.png",
         os.path.join(settings.BASE_DIR, 'static', 'images', 'dummy-logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'company-logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'logo.png'),
@@ -259,12 +260,14 @@ def _build_quotation_pdf_context(quotation, version):
     # Fallback dictionary if no billing records exist in database
     if not billing_detail:
         billing_detail = {
-            'bank_name': 'ICICI Bank Limited',
-            'branch_name': 'S.P Pune',
-            'account_number': '645105006800',
-            'ifsc_code': 'ICIC0006451',
-            'account_holder_name': 'D S Water Tech PVT LTD',
-            'contact_number': '+91 9881653030',
+            'bank_name': 'ICICI',
+            'branch_name': 'Ambethan, Chakan',
+            'account_number': '050851000012',
+            'ifsc_code': 'ICIC0000508',
+            'account_holder_name': 'Tedra Automotive Solutions Pvt Ltd',
+            'gst_number': '27AADCT1937D1ZI',
+            'pan_number': 'AADCT1937D',
+            'contact_number': '+91 74200 01306',
         }
 
     billing_detail_contact = '+91 9881653030'
@@ -349,8 +352,8 @@ def _build_quotation_pdf_context(quotation, version):
 
     # Dynamic proposal custom sections
     custom_sections = getattr(version, 'custom_sections', None) or getattr(quotation, 'custom_sections', None) or []
-    plant_capacity = getattr(version, 'plant_capacity', None) or getattr(quotation, 'plant_capacity', '') or 'Nominal 1,000 litres per hour, subject to feed-water conditions'
-    proposal_title = getattr(version, 'proposal_title', None) or getattr(quotation, 'proposal_title', '') or quotation.subject or 'Technical & Commercial Offer'
+    plant_capacity = getattr(version, 'plant_capacity', None) or getattr(quotation, 'plant_capacity', '') or ''
+    proposal_title = getattr(version, 'proposal_title', None) or getattr(quotation, 'proposal_title', '') or quotation.subject or 'Tower Parking System'
 
     import datetime
     from datetime import timedelta
@@ -365,6 +368,49 @@ def _build_quotation_pdf_context(quotation, version):
     is_expired = False
     if hasattr(quotation, 'is_expired'):
         is_expired = quotation.is_expired
+
+    def _number_to_indian_words(num_val):
+        try:
+            n = int(round(float(num_val)))
+        except (TypeError, ValueError):
+            return ""
+        if n == 0:
+            return "Zero"
+        ones = [
+            "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+            "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+            "Seventeen", "Eighteen", "Nineteen"
+        ]
+        tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"]
+
+        def _two_digits(x):
+            if x < 20:
+                return ones[x]
+            return tens[x // 10] + (" " + ones[x % 10] if x % 10 else "")
+
+        def _three_digits(x):
+            if x < 100:
+                return _two_digits(x)
+            return ones[x // 100] + " Hundred" + (" " + _two_digits(x % 100) if x % 100 else "")
+
+        parts = []
+        crore = n // 10000000
+        n %= 10000000
+        lakh = n // 100000
+        n %= 100000
+        thousand = n // 1000
+        n %= 1000
+        if crore:
+            parts.append(_three_digits(crore) + " Crore")
+        if lakh:
+            parts.append(_two_digits(lakh) + " Lakh")
+        if thousand:
+            parts.append(_two_digits(thousand) + " Thousand")
+        if n:
+            parts.append(_three_digits(n))
+        return " ".join(parts).strip()
+
+    grand_total_in_words = _number_to_indian_words(grand_total)
 
     return {
         'quotation': quotation,
@@ -411,6 +457,7 @@ def _build_quotation_pdf_context(quotation, version):
         'cgst_amount': cgst_amount,
         'gst_percentage': gst_percentage,
         'grand_total': grand_total,
+        'grand_total_in_words': grand_total_in_words,
         'has_extra_discount': has_extra_discount,
         'total_extra_discount': total_extra_discount,
         'total_quantity': total_quantity,
@@ -450,3 +497,12 @@ def generate_quotation_pdf(quotation, version, base_url=None):
     except Exception as e:
         logger.error(f"Error generating quotation PDF: {str(e)}", exc_info=True)
         raise
+
+
+def render_quotation_html(quotation, version):
+    """
+    Render quotation as standalone HTML for in-browser new-tab viewing.
+    """
+    context = _build_quotation_pdf_context(quotation, version)
+    context['is_html_preview'] = True
+    return render_to_string('pdf/quotation.html', context)

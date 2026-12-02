@@ -409,45 +409,51 @@ export default function Quotation() {
   };
 
   const handleViewPDF = async (quotationId, versionId = null) => {
-    Swal.fire({
-      title: "Opening Quotation PDF...",
-      html: `
-        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 0;">
-          <div style="width: 44px; height: 44px; border: 4px solid #e2e8f0; border-top: 4px solid #2563eb; border-radius: 50%; animation: spinPdf 0.9s linear infinite; margin-bottom: 12px;"></div>
-          <p style="font-size: 13px; color: #475569; margin: 0; font-weight: 500;">Generating document, please wait...</p>
-        </div>
-        <style>
-          @keyframes spinPdf { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        </style>
-      `,
-      showConfirmButton: false,
-      allowOutsideClick: false,
-      allowEscapeKey: false,
-    });
+    const viewWindow = window.open("", "_blank");
+    if (viewWindow) {
+      viewWindow.document.open();
+      viewWindow.document.write(`
+        <!doctype html>
+        <html>
+          <head><title>Loading Quotation...</title></head>
+          <body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#334155;">
+            <div style="text-align:center;">
+              <div style="width:40px;height:40px;margin:0 auto 12px;border:4px solid #e2e8f0;border-top-color:#2563eb;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+              <div style="font-size:14px;font-weight:500;">Loading quotation...</div>
+            </div>
+            <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+          </body>
+        </html>
+      `);
+      viewWindow.document.close();
+    }
 
     try {
-      const query = versionId ? `version_id=${versionId}&disposition=inline` : `disposition=inline`;
-      const url = `quotation/quotation/${quotationId}/pdf/?${query}`;
+      const query = versionId ? `?version_id=${versionId}` : "";
+      const url = `quotation/quotation/${quotationId}/html/${query}`;
 
-      const response = await api.get(url, { responseType: "blob" });
-      const file = new Blob([response.data], { type: "application/pdf" });
-      const fileURL = URL.createObjectURL(file);
+      const response = await api.get(url, { responseType: "text" });
+      const htmlContent = typeof response.data === "string" ? response.data : String(response.data);
 
-      Swal.close();
-
-      const newWindow = window.open(fileURL, "_blank");
-      if (!newWindow || newWindow.closed || typeof newWindow.closed === "undefined") {
-        // Fallback if browser popup blocker prevented window.open
-        const link = document.createElement("a");
-        link.href = fileURL;
-        link.target = "_blank";
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+      if (viewWindow && !viewWindow.closed) {
+        viewWindow.document.open();
+        viewWindow.document.write(htmlContent);
+        viewWindow.document.close();
+      } else {
+        const file = new Blob([htmlContent], { type: "text/html" });
+        const fileURL = URL.createObjectURL(file);
+        window.open(fileURL, "_blank");
       }
     } catch (err) {
+      if (viewWindow && !viewWindow.closed) {
+        viewWindow.close();
+      }
       console.error(err);
-      Swal.fire({ icon: "error", title: "Error", text: "Failed to open PDF" });
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.response?.data?.error || err.message || "Failed to open quotation",
+      });
     }
   };
 

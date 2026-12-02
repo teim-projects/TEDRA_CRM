@@ -5,957 +5,1365 @@
 
 <head>
     <meta charset="utf-8" />
-    <title>Quotation {{ quotation_no }} ({{ version_no }})</title>
+    <title>Quotation {{ quotation_no }} ({{ version_no }}) - Tedra Automotive Solutions Pvt. Ltd.</title>
     <style>
         @page {
             size: A4 portrait;
-            margin-top: 48px;
-            margin-bottom: 2.6cm;
-            margin-left: 0;
-            margin-right: 0;
+            margin-top: 86px;
+            margin-bottom: 68px;
+            margin-left: 44px;
+            margin-right: 44px;
 
-            @top-center {
+            @top-right {
                 content: element(pageHeader);
                 width: 100%;
                 vertical-align: top;
-                padding: 0;
-                margin: 0;
             }
 
             @bottom-center {
                 content: element(pageFooter);
                 width: 100%;
-                vertical-align: bottom;
-                padding: 0;
-                margin: 0;
+                vertical-align: top;
             }
         }
 
-        tr {
-            page-break-inside: avoid;
+        @page :first {
+            margin-top: 86px;
+            margin-bottom: 70px;
+            margin-left: 44px;
+            margin-right: 44px;
+
+            @top-center {
+                content: element(coverHeader);
+                width: 100%;
+                vertical-align: top;
+            }
+
+            @bottom-center {
+                content: element(coverFooter);
+                width: 100%;
+                vertical-align: bottom;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
         }
 
         body {
-            font-family: "Helvetica Neue", Arial, sans-serif;
-            font-size: 10.5px;
+            font-family: Cambria, Georgia, "Times New Roman", serif;
+            font-size: 11px;
             margin: 0;
             padding: 0;
-            line-height: 1.45;
-            color: #0f172a;
+            line-height: 1.42;
+            color: #111827;
             background-color: #ffffff;
-            width: 100%;
         }
 
-        /* REPEATING TOP HEADER FOR EVERY PAGE USING RUNNING ELEMENT */
+        {% if not is_html_preview %}
         #pageHeader {
             position: running(pageHeader);
             width: 100%;
-            display: block;
+            text-align: right;
+            padding-top: 10px;
         }
 
-        /* REPEATING BOTTOM FOOTER FOR EVERY PAGE USING RUNNING ELEMENT */
         #pageFooter {
             position: running(pageFooter);
             width: 100%;
-            display: block;
-            margin: 0;
-            padding: 0;
+            padding-top: 6px;
+        }
+
+        #coverHeader {
+            position: running(coverHeader);
+            width: 100%;
+            padding-top: 10px;
+        }
+
+        #coverFooter {
+            position: running(coverFooter);
+            width: 100%;
         }
 
         .page-number::after {
             content: counter(page);
         }
-
-        .footer-contact a {
-            color: #3b7b99;
-            text-decoration: none;
+        {% else %}
+        body {
+            background-color: #f1f5f9;
+            padding: 24px 12px 48px 12px;
         }
-
-        .footer-timing {
-            font-size: 9px;
-            font-weight: bold;
-            color: #3b7b99;
-            letter-spacing: 0.2px;
-            margin-top: 2px;
-            line-height: 1.35;
+        .preview-toolbar {
+            max-width: 210mm;
+            margin: 0 auto 14px auto;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
         }
-
-        /* MAIN CONTENT AREA */
+        .preview-btn {
+            background-color: #0b74b8;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 7px 14px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .preview-btn:hover {
+            background-color: #095d94;
+        }
         .pdf-container {
-            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+            background-color: #ffffff;
+            box-shadow: 0 4px 24px rgba(15, 23, 42, 0.14);
+            padding: 28px 42px 36px 42px;
+        }
+        .cover-page {
+            border-bottom: 2px dashed #cbd5e1;
+            padding-bottom: 28px;
+            margin-bottom: 28px;
+        }
+        @media print {
+            body {
+                background-color: #ffffff;
+                padding: 0;
+            }
+            .preview-toolbar {
+                display: none !important;
+            }
+            .pdf-container {
+                max-width: 100%;
+                box-shadow: none;
+                padding: 0;
+            }
+            .cover-page {
+                border-bottom: none;
+                padding-bottom: 0;
+                margin-bottom: 0;
+            }
+        }
+        {% endif %}
+
+        /* TYPOGRAPHY & COLORS */
+        .tedra-blue {
+            color: #0b74b8;
+        }
+        .tedra-navy {
+            color: #1e4e8c;
+        }
+        .section-heading {
+            color: #0b74b8;
+            font-weight: 700;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin: 14px 0 6px 0;
+            letter-spacing: 0.2px;
+        }
+        .sub-heading {
+            color: #111827;
+            font-weight: 700;
+            font-size: 11px;
+            text-decoration: underline;
+            text-transform: uppercase;
+            margin: 12px 0 6px 0;
+        }
+        .page-break {
+            page-break-before: always;
+            break-before: page;
+        }
+        p {
+            margin: 0 0 8px 0;
+            text-align: justify;
+        }
+        ul, ol {
+            margin: 4px 0 10px 0;
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 4px;
+            text-align: justify;
+        }
+        tr {
+            page-break-inside: avoid;
         }
 
-        .main-content {
-            padding: 10px 32px 0 32px;
+        /* COVER PAGE */
+        .cover-page {
+            min-height: 820px;
+            position: relative;
+        }
+        .cover-doc-meta {
+            font-size: 10px;
+            color: #1e4e8c;
+            line-height: 1.4;
+            margin-bottom: 18px;
+        }
+        .cover-center {
+            text-align: center;
+            margin-top: 12px;
+        }
+        .cover-label {
+            font-size: 18px;
+            font-weight: 700;
+            color: #1e4e8c;
+            text-decoration: underline;
+            margin: 18px 0 6px 0;
+        }
+        .cover-value {
+            font-size: 16px;
+            color: #111827;
+            line-height: 1.45;
+            margin-bottom: 6px;
+        }
+        .cover-underline {
+            display: inline-block;
+            min-width: 240px;
+            border-bottom: 1.5px solid #111827;
+            padding: 2px 12px 4px 12px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #111827;
+        }
+        .cover-logo-box {
+            margin: 28px auto 16px auto;
+            text-align: center;
+        }
+        .cover-logo-box img {
+            width: 210px;
+            height: auto;
+            border: 1px solid #e2e8f0;
+            padding: 4px;
+            background: #ffffff;
+        }
+        .cover-contact {
+            text-align: center;
+            font-size: 13.5px;
+            line-height: 1.5;
+            color: #111827;
+        }
+        .cover-contact a {
+            color: #1d4ed8;
+            text-decoration: underline;
         }
 
-        /* HEADER BILLING / METADATA TWO-COLUMN SECTION */
-        .header-meta-table {
+        /* TABLES */
+        table.tedra-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 6px;
-        }
-
-        .header-meta-table td {
-            vertical-align: top;
-        }
-
-        /* CLIENT / BILL TO SECTION (UNBOXED CLEAN TEXT) */
-        .client-section {
-            margin-bottom: 0;
-        }
-
-        .client-company {
-            font-size: 13px;
-            font-weight: bold;
-            color: #0f172a;
-            margin-bottom: 4px;
-        }
-
-        .client-details {
+            margin: 6px 0 10px 0;
+            font-family: Cambria, Georgia, "Times New Roman", serif;
             font-size: 10.5px;
-            color: #1e293b;
-            font-weight: 500;
-            line-height: 1.45;
         }
-
-        /* TITLE & METADATA SECTION */
-        .quotation-title {
-            font-size: 15px;
-            font-weight: bold;
-            color: #3b7b99;
-            margin-bottom: 6px;
-            text-align: right;
-            letter-spacing: -0.2px;
-        }
-
-        .meta-details-list {
-            text-align: right;
-            font-size: 10.5px;
-            line-height: 1.5;
-        }
-
-        .meta-line {
-            margin-bottom: 3px;
-        }
-
-        .meta-label-inline {
-            font-size: 10.5px;
-            font-weight: 600;
-            color: #475569;
-        }
-
-        .meta-value-inline {
-            font-size: 10.5px;
+        table.tedra-table th {
+            background-color: #0b74b8;
+            color: #ffffff;
             font-weight: 700;
-            color: #0f172a;
+            padding: 5px 8px;
+            border: 1px solid #1e293b;
+            text-align: left;
         }
-
-        /* SUBJECT / REQUIREMENT SECTION */
-        .subject-section {
+        table.tedra-table td {
+            padding: 4px 8px;
+            border: 1px solid #1e293b;
+            vertical-align: middle;
+        }
+        table.tedra-table tr.alt-dark td {
+            background-color: #b4c6e7;
+        }
+        table.tedra-table tr.alt-light td {
+            background-color: #d9e2f3;
+        }
+        table.tedra-table tr.white-row td {
             background-color: #ffffff;
-            border: 1px solid #cbd5e1;
-            margin-top: 10px;
-            margin-bottom: 14px;
         }
-
-        .subject-header {
-            background-color: #e8eff4;
-            border-bottom: 1px solid #cbd5e1;
-            padding: 6px 10px;
-            font-size: 9.5px;
+        table.price-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 6px 0 10px 0;
+            font-size: 11px;
+        }
+        table.price-table th {
+            background-color: #0b74b8;
+            color: #ffffff;
             font-weight: 700;
-            color: #0f172a;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
+            padding: 6px 8px;
+            border: 1.5px solid #111827;
+            text-align: center;
+        }
+        table.price-table td {
+            padding: 6px 8px;
+            border: 1.5px solid #111827;
+            vertical-align: middle;
         }
 
-        .subject-text {
-            padding: 8px 10px;
-            font-size: 10.5px;
-            font-weight: 600;
-            color: #0f172a;
-            line-height: 1.35;
-        }
-
-        /* ITEMS TABLE SECTION */
-        .items-section {
-            margin-bottom: 15px;
-        }
-
-        .items-table {
+        /* LETTER & SIGNATURES */
+        .ref-row {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 12px;
-            border: 1px solid #cbd5e1;
         }
-
-        .items-table th {
-            color: #0f172a;
-            padding: 9px 10px;
+        .ref-row td {
+            color: #0b74b8;
             font-weight: 700;
             font-size: 11px;
-            background-color: #e8eff4;
-            border: 1px solid #cbd5e1;
-            text-align: left;
         }
-
-        .items-table th.text-right,
-        .items-table td.text-right {
-            text-align: right;
+        .sig-block {
+            margin-top: 22px;
+            page-break-inside: avoid;
         }
-
-        .items-table th.text-center,
-        .items-table td.text-center {
-            text-align: center;
-        }
-
-        .items-table th.text-left,
-        .items-table td.text-left {
-            text-align: left;
-        }
-
-        .items-table tbody td {
-            padding: 10px 10px;
-            background-color: #ffffff;
-            vertical-align: top;
-            border: 1px solid #cbd5e1;
-            font-size: 10.5px;
-            color: #0f172a;
-        }
-
-        .items-table tbody tr:nth-child(even) td {
-            background-color: #f8fafc;
-        }
-
-        .items-table tbody td.amount-col {
-            background-color: inherit;
-            text-align: right;
-            font-weight: bold;
-            color: #0f172a;
-        }
-
-        .product-name {
-            font-size: 11.5px;
-            font-weight: bold;
-            color: #0f172a;
-            margin-bottom: 3px;
-        }
-
-        .product-code {
-            font-size: 9.5px;
-            color: #3b7b99;
-            font-weight: bold;
-            margin-bottom: 3px;
-        }
-
-        .product-desc-title {
-            font-size: 10px;
-            font-weight: 700;
-            color: #0f172a;
-            margin-top: 4px;
-            margin-bottom: 2px;
-        }
-
-        .product-desc {
-            font-size: 10px;
-            color: #1e293b;
-            font-weight: 500;
-            line-height: 1.4;
-            white-space: pre-line;
-        }
-
-        .product-desc-bullets {
-            margin-top: 3px;
-        }
-
-        .desc-bullet-item {
-            font-size: 10px;
-            color: #1e293b;
-            font-weight: 500;
-            line-height: 1.4;
-            margin-bottom: 2px;
-        }
-
-        /* TOTALS CONTAINER (HORIZONTAL SUMMARY TABLE WITH HEADER & ROWS) */
-        .totals-container {
-            width: 100%;
-            margin-bottom: 15px;
-            clear: both;
-        }
-
-        .totals-table {
-            width: 100%;
-            border-collapse: collapse;
-            border: 1px solid #cbd5e1;
-        }
-
-        .totals-table th {
-            background-color: #e8eff4;
-            color: #0f172a;
+        .note-orange {
+            color: #c2410c;
             font-weight: 700;
             font-size: 10.5px;
-            padding: 7px 10px;
-            border: 1px solid #cbd5e1;
-            text-align: center;
+            margin: 6px 0 10px 0;
         }
-
-        .totals-table th.grand-header {
-            background-color: #e1ebf2;
-            color: #3b7b99;
-            font-weight: bold;
+        .note-blue {
+            color: #0b74b8;
+            font-weight: 700;
             font-size: 11px;
-        }
-
-        .totals-table td {
-            background-color: #ffffff;
-            color: #0f172a;
-            font-weight: 600;
-            font-size: 10.5px;
-            padding: 8px 10px;
-            border: 1px solid #cbd5e1;
-            text-align: center;
-        }
-
-        .totals-table td.grand-val {
-            background-color: #f0f6fa;
-            color: #3b7b99;
-            font-weight: bold;
-            font-size: 11.5px;
-        }
-
-        .clearfix::after {
-            content: "";
-            clear: both;
-            display: table;
-        }
-
-        /* TERMS & CONDITIONS SECTION (STARTS BELOW TOTALS, USES FULL 100% PAGE WIDTH) */
-        .terms-section {
-            clear: both;
-            margin-top: 15px;
-            margin-bottom: 20px;
-            width: 100%;
-        }
-
-        .terms-title {
-            font-size: 10.5px;
-            font-style: italic;
-            color: #1e293b;
-            text-decoration: underline;
-            margin-bottom: 6px;
-            font-weight: bold;
-        }
-
-        .terms-content {
-            font-size: 10px;
-            color: #1e293b;
-            font-weight: 500;
-            line-height: 1.45;
-            width: 100%;
-        }
-
-        .term-item {
-            margin-bottom: 5px;
-        }
-
-        .term-sub-bullets {
-            margin-top: 2px;
-            margin-left: 14px;
-        }
-
-        .term-bullet-line {
-            font-size: 10px;
-            color: #1e293b;
-            font-weight: 500;
-            line-height: 1.45;
-            margin-bottom: 2.5px;
-        }
-
-        .thank-you-section {
-            margin-top: 1.6cm;
-            margin-bottom: 8px;
-            width: 100%;
-            max-width: 100%;
-            font-size: 10px;
-            font-weight: bold;
-            color: #0f172a;
-            line-height: 1.5;
-            word-wrap: break-word;
-            overflow-wrap: break-word;
-            clear: both;
-            page-break-inside: avoid;
-        }
-
-        .thank-you-line {
-            font-weight: bold;
-            margin-bottom: 2px;
-        }
-
-        /* SIGNATURES SECTION */
-        .signature-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-            margin-bottom: 15px;
-            clear: both;
-            page-break-inside: avoid;
-        }
-
-        .signature-table td {
-            vertical-align: bottom;
-            width: 50%;
-        }
-
-        .sig-line {
-            border-top: 1px solid #cbd5e1;
-            width: 170px;
-            display: inline-block;
-            margin-top: 35px;
-            padding-top: 4px;
-            font-size: 10px;
-            font-weight: bold;
-            color: #1e293b;
+            margin: 8px 0;
+            text-align: justify;
         }
     </style>
 </head>
 
 <body>
-    <!-- REPEATING HEADER BOX ON EVERY SINGLE PAGE -->
-    <div id="pageHeader">
-        <div style="background-color: #ffffff; padding: 10px 32px 0 32px; width: 100%; box-sizing: border-box;">
-            <table style="width: 100%; border-collapse: collapse; margin-bottom: 5px;">
-                <tr>
-                    <td style="text-align: left; vertical-align: bottom;">
-                        <span style="font-size: 11px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.2px;">
-                            D S AQUA® | D S WATER TECH PVT LTD
-                        </span>
-                    </td>
-                    <td style="text-align: right; vertical-align: bottom;">
-                        <span style="font-size: 8.5px; font-weight: 600; color: #64748b; letter-spacing: 0.4px; text-transform: uppercase;">
-                            TECHNICAL &amp; COMMERCIAL OFFER
-                        </span>
-                    </td>
-                </tr>
-            </table>
-            <div style="border-bottom: 1.5px solid #c28f62; width: 100%; height: 0;"></div>
+    {% if is_html_preview %}
+    <div class="preview-toolbar">
+        <button class="preview-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    {% endif %}
+
+    {% if not is_html_preview %}
+    <!-- COVER HEADER (PAGE 1 ONLY) -->
+    <div id="coverHeader">
+        <div style="text-align: right; padding-bottom: 4px;">
+            {% if logo_base64 %}
+            <img src="{{ logo_base64 }}" style="height: 52px; width: auto;" alt="TEDRA Logo" />
+            {% endif %}
+        </div>
+        <div style="border-bottom: 1.5px solid #0b74b8; width: 100%;"></div>
+    </div>
+
+    <!-- COVER FOOTER (PAGE 1 ONLY) -->
+    <div id="coverFooter">
+        <div style="border-top: 1.5px solid #0b74b8; padding-top: 5px; text-align: center; font-family: Arial, sans-serif; font-size: 9px; color: #334155; line-height: 1.38;">
+            <div>Head Office : Office No.12, 4th Floor, MSR-Capital, Morwadi, Pimpri, Pune - 411 018 Maharashtra, India</div>
+            <div>Register Office : Gat No. 357/69, Waghjai Nagar, Kharabwadi, Chakan, Pune - 410 501 Maharashtra, India</div>
+            <div>Phone Number : +91 74200 01306 / 08 &nbsp;&nbsp; E-Mail : sales@tedraauto.com &nbsp;&nbsp; Website : www.tedraauto.com</div>
+            <div>CIN No. : U28939PN2009PTC134036</div>
         </div>
     </div>
 
-    <!-- REPEATING FOOTER BOX ON EVERY SINGLE PAGE -->
+    <!-- RUNNING HEADER (PAGES 2+) -->
+    <div id="pageHeader">
+        {% if logo_base64 %}
+        <img src="{{ logo_base64 }}" style="height: 50px; width: auto;" alt="TEDRA Logo" />
+        {% endif %}
+    </div>
+
+    <!-- RUNNING FOOTER (PAGES 2+) -->
     <div id="pageFooter">
-        <div style="background-color: #ffffff; padding: 0 32px 6px 32px; width: 100%; box-sizing: border-box;">
-            <div style="border-top: 1.5px solid #c28f62; width: 100%; height: 0; margin-bottom: 5px;"></div>
+        <table style="width: 100%; border-collapse: collapse; font-family: Cambria, Georgia, serif;">
+            <tr>
+                <td style="text-align: left; vertical-align: top;">
+                    <div style="color: #0b74b8; font-size: 11px;">Offer for supply and installation of car parking system</div>
+                    <div style="color: #1e4e8c; font-size: 9px;">Doc No : QF/MKT/03</div>
+                </td>
+                <td style="text-align: center; vertical-align: bottom; color: #1e4e8c; font-size: 9px;">
+                    Rev No &amp; Date : 01/02/05/2023
+                </td>
+                <td style="text-align: right; vertical-align: top; color: #0b74b8; font-size: 11px; width: 50px;">
+                    <span class="page-number"></span>
+                </td>
+            </tr>
+        </table>
+    </div>
+    {% endif %}
+
+    <div class="pdf-container">
+
+        <!-- ==================== PAGE 1: COVER PAGE ==================== -->
+        <div class="cover-page">
+            {% if is_html_preview %}
+            <div style="text-align: right; padding-bottom: 6px; border-bottom: 1.5px solid #0b74b8; margin-bottom: 12px;">
+                {% if logo_base64 %}
+                <img src="{{ logo_base64 }}" style="height: 54px; width: auto;" alt="TEDRA Logo" />
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <div class="cover-doc-meta">
+                <div>Doc No : QF/MKT/03</div>
+                <div>Rev No &amp; Date : 01/02/05/2023</div>
+            </div>
+
+            <div class="cover-center">
+                <div class="cover-label">Proposal For</div>
+                <div class="cover-value">
+                    {{ proposal_title|default:subject|default:"Tower Parking System" }}<br />
+                    For {% if total_quantity and total_quantity > 0 %}{{ total_quantity|floatformat:0 }}{% else %}______{% endif %} Cars
+                </div>
+
+                <div class="cover-label" style="margin-top: 26px;">Prepared for</div>
+                <div>
+                    <span class="cover-underline">{{ company_name|default:"_______________________" }}</span>
+                </div>
+
+                <div class="cover-label" style="margin-top: 26px;">Project</div>
+                <div>
+                    <span class="cover-underline">
+                        {% if subject %}{{ subject }}{% elif city %}{{ city }}{% else %}____________________________{% endif %}
+                    </span>
+                </div>
+
+                <div class="cover-logo-box">
+                    {% if logo_base64 %}
+                    <img src="{{ logo_base64 }}" alt="TEDRA Automotive Solutions Pvt. Ltd." />
+                    {% else %}
+                    <div style="font-size: 22px; font-weight: 800; color: #0b74b8;">TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD.</div>
+                    {% endif %}
+                </div>
+
+                <div class="cover-contact">
+                    <div>Gat no 649, Moi Nighoje Road, Moi</div>
+                    <div>Pune &ndash; 410 501</div>
+                    <div>Phone- 07420001306/08</div>
+                    <div><a href="mailto:sales@tedraauto.com">sales@tedraauto.com</a></div>
+                    <div><a href="https://www.tedraauto.com">www.tedraauto.com</a></div>
+                </div>
+            </div>
+
+            {% if is_html_preview %}
+            <div style="border-top: 1.5px solid #0b74b8; margin-top: 38px; padding-top: 6px; text-align: center; font-family: Arial, sans-serif; font-size: 9px; color: #334155; line-height: 1.4;">
+                <div>Head Office : Office No.12, 4th Floor, MSR-Capital, Morwadi, Pimpri, Pune - 411 018 Maharashtra, India</div>
+                <div>Register Office : Gat No. 357/69, Waghjai Nagar, Kharabwadi, Chakan, Pune - 410 501 Maharashtra, India</div>
+                <div>Phone Number : +91 74200 01306 / 08 &nbsp;&nbsp; E-Mail : sales@tedraauto.com &nbsp;&nbsp; Website : www.tedraauto.com</div>
+                <div>CIN No. : U28939PN2009PTC134036</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- ==================== PAGE 2: COVER LETTER ==================== -->
+        <div class="page-break"></div>
+
+        {% if is_html_preview %}
+        <div style="text-align: right; margin-bottom: 10px;">
+            {% if logo_base64 %}
+            <img src="{{ logo_base64 }}" style="height: 46px; width: auto;" alt="TEDRA Logo" />
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <table class="ref-row">
+            <tr>
+                <td style="text-align: left;">
+                    Proposal Ref No: <span style="border-bottom: 1px solid #0b74b8; padding: 0 12px;">{{ quotation_no }}</span>
+                </td>
+                <td style="text-align: right;">
+                    Date &ndash; <span style="border-bottom: 1px solid #0b74b8; padding: 0 12px;">{{ quotation_date|date:"d-m-Y" }}</span>
+                </td>
+            </tr>
+        </table>
+
+        <div style="margin-bottom: 12px;">
+            <div class="tedra-blue" style="font-weight: 700;">To,</div>
+            <div style="font-weight: 700; margin-top: 2px;">{{ company_name|default:"_________________" }}</div>
+            {% if address or city or state %}
+            <div>{{ address|default:"" }}{% if city %}{% if address %}, {% endif %}{{ city }}{% endif %}{% if state %}, {{ state }}{% endif %}</div>
+            {% endif %}
+            {% if contact_person and contact_person != '-' %}
+            <div>Kind Attn: {{ contact_person }}{% if mobile_number and mobile_number != '-' %} ({{ mobile_number }}){% endif %}</div>
+            {% endif %}
+        </div>
+
+        <p>Dear Sir,</p>
+        <p>We thank you for the enquiry and interest shown in our <strong>Car Parking</strong> product range.</p>
+        <p>
+            A focused <strong>Car Parking Solution Provider</strong> Tedra Automotive Solutions has been serving its
+            customers for more than a decade. We take pride in providing car parking solutions tailored to our customer
+            requirements, providing them guidance and advice from a project concept stage considering all variables,
+            thus minimizing construction costs and maximizing parking spaces. <strong>The Company has provided solutions
+            for parking to Housing Complexes, Shopping Malls, Hotels, Hospitals, Airports, Public Parking areas across
+            the country. The range of products starts with a simple stacker, Puzzle, Cart, Rotary, Tower, Horizontal
+            and Robotic Systems all in different configurations.</strong>
+        </p>
+        <p><strong>Our brand stands for dependability, safety, quality and exceptional commitment to customer.</strong></p>
+        <p>
+            Ease of use, latest technologies, world class product and excellent customer service remains our primary focus.
+            Our company has an <strong>ISO 9001:2015 certification for its design, manufacturing, installation, and
+            service activity.</strong> Tedra also has approvals from the <strong>civil engineering department of IIT
+            Mumbai</strong> for structural stability of its high-rise tower and rotary parking systems with more than
+            25000 parking spaces installed across India.
+        </p>
+        <p>
+            Headquartered in Pune with state of art manufacturing facilities spread over 1,80,000 sq feet. Tedra has a
+            well-supported network sales &amp; service across India in Mumbai, Delhi, Bangalore, Chennai, NCR Region,
+            Hyderabad and other cities.
+        </p>
+        <p>
+            Our offer with technical and commercial details are enclosed. We welcome your queries on the subject and look
+            forward to a valuable long-term association.
+        </p>
+        <p>Thanking you,</p>
+        <p>Yours sincerely,</p>
+
+        <div class="sig-block">
             <table style="width: 100%; border-collapse: collapse;">
                 <tr>
-                    <td style="vertical-align: top; text-align: left;">
-                        <div style="font-size: 9.5px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.2px;">
-                            D S WATER TECH PRIVATE LIMITED | D S AQUA®
-                        </div>
-                        <div style="font-size: 8px; color: #475569; margin-top: 2px; font-weight: 500;">
-                            CIN: U28195PN2025PTC243252 | GSTIN: 27AALCD8065C1ZJ | dswatertech1@gmail.com
-                        </div>
-                        <div style="font-size: 8px; color: #475569; margin-top: 1.5px; font-weight: 500;">
-                            Plant: Manjari Bk, Hadapsar, Pune 411028 | Office: Deccan Heights, Pune 411004 | +91 866-827-4241 / +91 883-0373-068
-                        </div>
+                    <td style="vertical-align: bottom; width: 55%;">
+                        {% if signature_base64 %}
+                        <img src="{{ signature_base64 }}" style="max-height: 48px; max-width: 140px; object-fit: contain; display: block; margin-bottom: 4px;" alt="Signature" />
+                        {% else %}
+                        <div style="height: 36px;"></div>
+                        {% endif %}
+                        <div class="tedra-navy" style="font-weight: 600;">Ajay Raina</div>
+                        <div class="tedra-navy">Director</div>
                     </td>
-                    <td style="vertical-align: middle; text-align: right; width: 80px; white-space: nowrap;">
-                        <span style="font-size: 9.5px; color: #475569; font-weight: 500;">
-                            Page <span class="page-number"></span>
-                        </span>
+                    <td style="vertical-align: bottom; text-align: left; width: 45%;">
+                        <div style="width: 78px; height: 78px; border: 1.5px solid #475569; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; text-align: center; font-size: 7px; font-weight: 700; color: #334155; padding: 6px; line-height: 1.2;">
+                            TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD. &bull; CHAKAN
+                        </div>
                     </td>
                 </tr>
             </table>
         </div>
-    </div>
 
-    <!-- DOCUMENT CONTAINER -->
-    <div class="pdf-container">
-        <!-- MAIN CONTENT AREA BELOW HEADER -->
-        <div class="main-content">
-            <!-- UPPER PART OF 1ST PAGE (MATCHING IMAGE 1 EXACTLY) -->
-            <div class="first-page-header" style="margin-bottom: 16px;">
-                <!-- CENTERED LOGO -->
-                <div style="text-align: center; margin-top: 4px; margin-bottom: 12px;">
-                    {% if logo_base64 %}
-                    <img src="{{ logo_base64 }}" style="width: 215px; max-width: 240px; height: auto; display: inline-block;" alt="D S AQUA Logo" />
-                    {% endif %}
-                </div>
+        <!-- ==================== PAGE 3: SYSTEM DESCRIPTION ==================== -->
+        <div class="page-break"></div>
 
-                <!-- COMPANY NAME IN LARGE BOLD BLUE -->
-                <div style="text-align: center; font-size: 21px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.5px; margin-bottom: 4px;">
-                    D S WATER TECH PRIVATE LIMITED
-                </div>
+        <div class="section-heading">TOWER TYPE CAR PARKING SYSTEM:</div>
+        <p>
+            The Tower Type Parking System is one of the automated multi-level car parking system, which is very popular
+            now-a-days. These systems are very useful for locations where in a small place, large number of cars can be
+            accommodated, with minimum vibration and noise.
+        </p>
+        <p>
+            Elevator or tower type car parking system allows parking of up to <strong>36 cars in 10 levels</strong> in the
+            area that 5 cars would occupy at one level, about 72/ Sq.M. It combines an automated storage system and
+            elevator. A car elevator with speed of 60-90 MPM carries the car up and down, in a steel pallet. A transfer
+            device on it moves the pallet left or right, on to or from, forks.
+        </p>
+        <p>
+            The system is supplied in tower format, wherein at the center, an elevator is installed and both the sides,
+            cars will be parked on the pallet one above the other. Left side of the elevator will have 18 cars and right
+            side of the elevator will 18 cars. The drive speed is 60-90mtrs per minute and sliding speed at 9mtr per minute.
+        </p>
+        <p>
+            The system operation is very simple with a turn key/Touch Screen panel and requires maximum of five minutes to
+            park or retrieve a car from the system. The system is having an entrance with a turntable from where the car
+            enters into the system and land up on the pallet. The car on pallet will be parked, with the help of elevator.
+        </p>
+        <p>The system uses 30 KW geared motor for lift and 1.5 KW for side sliding.</p>
 
-                <!-- SLOGAN IN CLEAN SLATE UPPERCASE -->
-                <div style="text-align: center; font-size: 10.5px; font-weight: 600; color: #475569; letter-spacing: 0.8px; margin-bottom: 10px;">
-                    PURE WATER. SAFE WATER. RELIABLE SERVICE.
-                </div>
+        {% if custom_sections %}
+            {% for sec in custom_sections %}
+            <div class="section-heading">{{ sec.title|default:"PROJECT DETAILS" }}</div>
+            {% if sec.content %}
+            <p>{{ sec.content|linebreaksbr }}</p>
+            {% endif %}
+            {% endfor %}
+        {% endif %}
 
-                <!-- CENTERED SHORT GOLD/ORANGE LINE -->
-                <div style="width: 38%; margin: 0 auto 10px auto; border-bottom: 1.5px solid #c28f62; height: 0;"></div>
+        <!-- ==================== PAGE 4: TECHNICAL DETAILS & SPECIFICATIONS ==================== -->
+        <div class="page-break"></div>
 
-                <!-- COMPANY REGISTRATION & ADDRESS DETAILS (CENTERED) -->
-                <div style="text-align: center; font-size: 9px; color: #334155; line-height: 1.5; margin-bottom: 14px;">
-                    <div style="font-weight: 600;">
-                        CIN: U28195PN2025PTC243252 &nbsp;|&nbsp; GSTIN: 27AALCD8065C1ZJ<br>
-                        |Email:dswatertech1@gmail.com
-                    </div>
-                    <div style="margin-top: 3px;">
-                        Manufacturing Plant: S No 156/5A, Belhekar Wasti, Manjari Bk, Hadapsar, Pune City, Maharashtra 411028
-                    </div>
-                    <div style="margin-top: 2px;">
-                        Corporate Office: Office No. 216, 2nd Floor, Deccan Heights, Opp. KFC, Near PMT Bus Stop, Above Joshi Wadewale, Deccan, Pune 411004 &nbsp; Contact: +91 866-827-4241|+91 883-037-3068
-                    </div>
-                </div>
-
-                <!-- FULL WIDTH GOLD/ORANGE DIVIDER LINE -->
-                <div style="border-bottom: 1.5px solid #c28f62; width: 100%; height: 0; margin-bottom: 14px;"></div>
-            </div>
-
-            <!-- QUOTATION METADATA BANNER (ABOVE PREPARED FOR WITH 1CM GAP) -->
-            <table style="width: 100%; border-collapse: collapse; margin-bottom: 1cm; background-color: #f0f7ff; border: 1px solid #bfdbfe; font-size: 10px;">
+        <div class="sub-heading">TECHNICAL DETAILS &amp; SYSTEM SPECIFICATIONS</div>
+        <table class="tedra-table">
+            <thead>
                 <tr>
-                    <td style="width: 25%; padding: 7px 10px; border-right: 1px solid #bfdbfe; vertical-align: middle;">
-                        <strong style="color: #0369a1;">Quotation Ref:</strong> <span style="color: #0f172a;">{{ quotation_no }}</span>
-                    </td>
-                    <td style="width: 20%; padding: 7px 10px; border-right: 1px solid #bfdbfe; vertical-align: middle;">
-                        <strong style="color: #0369a1;">Date:</strong> <span style="color: #0f172a;">{{ quotation_date|date:"d M Y" }}</span>
-                    </td>
-                    <td style="width: 25%; padding: 7px 10px; border-right: 1px solid #bfdbfe; vertical-align: middle;">
-                        <strong style="color: #0369a1;">Version:</strong> <span style="color: #0f172a;">{{ version_no }}</span>
-                    </td>
-                    <td style="width: 30%; padding: 7px 10px; vertical-align: middle;">
-                        <strong style="color: #0369a1;">Validity:</strong> <span style="color: #0f172a;">{{ validity_display }}</span>
+                    <th style="width: 34px; text-align: center;">NO</th>
+                    <th style="width: 170px;">PART NAME</th>
+                    <th colspan="2" style="text-align: center;">CONTENTS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">1</td>
+                    <td>MODEL</td>
+                    <td colspan="2">
+                        {% if quotation_items %}{{ quotation_items.0.product_name }}{% else %}__________________________{% endif %}
                     </td>
                 </tr>
-            </table>
+                <tr class="alt-light">
+                    <td style="text-align: center;">2</td>
+                    <td>QUANTITY</td>
+                    <td colspan="2">
+                        {% if total_quantity and total_quantity > 0 %}{{ total_quantity|floatformat:0 }} Pallets / Cars{% else %}________________________{% endif %}
+                    </td>
+                </tr>
+                <tr class="alt-dark">
+                    <td rowspan="4" style="text-align: center;">3</td>
+                    <td rowspan="4">CAR DIMENSIONS</td>
+                    <td style="width: 110px;">LENGTH</td>
+                    <td>4900 MM</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>WIDTH</td>
+                    <td>2100 MM</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>HEIGHT</td>
+                    <td>2000 MM/1700 MM</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>WEIGHT</td>
+                    <td>2000 KG</td>
+                </tr>
+                <tr class="alt-light">
+                    <td rowspan="4" style="text-align: center;">4</td>
+                    <td rowspan="4">LIFTING SYSTEM</td>
+                    <td>TYPE</td>
+                    <td>WIRE ROPE</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>MOTOR</td>
+                    <td>30 KW</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>SPEED</td>
+                    <td>60-90M/MIN</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>DRIVE</td>
+                    <td>GEARED MOTOR WITH BRAKE</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td rowspan="3" style="text-align: center;">5</td>
+                    <td rowspan="3">SLIDING SYSTEM</td>
+                    <td>MOTOR</td>
+                    <td>1.5 KW/2 HP</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>SPEED</td>
+                    <td>9M/MIN</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>DRIVE</td>
+                    <td>GEARED MOTOR WITH BRAKE</td>
+                </tr>
+                <tr class="alt-light">
+                    <td rowspan="2" style="text-align: center;">6</td>
+                    <td rowspan="2">POWER SUPPLY</td>
+                    <td>MAIN</td>
+                    <td>AC 415V, 3 PH, 50 Hz</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>LIGHTING</td>
+                    <td>AC 220V, 1 PH, 50 Hz</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">7</td>
+                    <td>OPERATION</td>
+                    <td colspan="2">TOUCH SCREEN</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">8</td>
+                    <td>CONTROL</td>
+                    <td colspan="2">PLC</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">9</td>
+                    <td>PALLET THICKNESS</td>
+                    <td colspan="2">4.5MM &ndash; CHECKER SHEET</td>
+                </tr>
+                <tr class="alt-light">
+                    <td rowspan="4" style="text-align: center;">10</td>
+                    <td rowspan="4">SAFETY DEVICES</td>
+                    <td colspan="2">PARKING GUIDANCE LAMP WHICH WILL SOUND AN ALARM IF THE DOOR IS OPENED OR CAR IS NOT PARKED IN PROPER POSITION.</td>
+                </tr>
+                <tr class="alt-light">
+                    <td colspan="2">EMERGENCY STOP SWITCH</td>
+                </tr>
+                <tr class="alt-light">
+                    <td colspan="2">IMPACT SOFTENING DEVICE</td>
+                </tr>
+                <tr class="alt-light">
+                    <td colspan="2">PHOTO SENSORS</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">11</td>
+                    <td>FINISHING</td>
+                    <td colspan="2">FIRE RETARDANT PAINT</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">12</td>
+                    <td>COLOR CODE</td>
+                    <td colspan="2">FIROZA BLUE</td>
+                </tr>
+            </tbody>
+        </table>
 
-            <!-- PREPARED FOR BLOCK (COVER PRESENTATION MATCHING SCREENSHOT 1) -->
-            <div class="prepared-for-section" style="margin-top: 0; margin-bottom: 20px;">
-                <div style="font-size: 10px; font-weight: 700; color: #64748b; letter-spacing: 1.5px; text-transform: uppercase; text-align: center; margin-bottom: 6px;">
-                    PREPARED FOR
-                </div>
-                <div style="font-size: 24px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.5px; text-align: center; margin-bottom: 6px;">
-                    {% if company_name %}{% if not company_name|lower|slice:":3" == "m/s" %}M/S. {% endif %}{{ company_name|upper }}{% else %}M/S. VALUED CLIENT{% endif %}
-                </div>
-                <div style="font-size: 11.5px; color: #64748b; text-align: center; margin-bottom: 22px; font-weight: 500; line-height: 1.45;">
-                    {{ address|default:'' }}{% if city and not city in address %}{% if address %}, {% endif %}{{ city }}{% endif %}{% if state and not state in address %}{% if address or city %}, {% endif %}{{ state }}{% endif %}{% if ship_to_pincode and not ship_to_pincode in address %} – {{ ship_to_pincode }}{% endif %}
-                </div>
+        <div class="note-orange">NOTE: The above specifications are indicative and subject to change.</div>
 
-                <!-- 2-COLUMN METADATA TABLE -->
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; border: 1px solid #cbd5e1; font-size: 10px;">
-                    <tr>
-                        <td style="width: 28%; font-weight: 700; color: #1e293b; padding: 7px 12px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background-color: #ffffff;">Quotation Reference</td>
-                        <td style="padding: 7px 12px; border-bottom: 1px solid #cbd5e1; color: #0f172a; font-weight: 600;">{{ quotation_no }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 7px 12px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background-color: #ffffff;">Date</td>
-                        <td style="padding: 7px 12px; border-bottom: 1px solid #cbd5e1; color: #0f172a;">{{ quotation_date|date:"d F Y" }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 7px 12px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background-color: #ffffff;">Supplier</td>
-                        <td style="padding: 7px 12px; border-bottom: 1px solid #cbd5e1; color: #0f172a; font-weight: 600;">D S WATER TECH PRIVATE LIMITED (D S AQUA®)</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 7px 12px; border-right: 1px solid #cbd5e1; background-color: #ffffff;{% if plant_capacity %} border-bottom: 1px solid #cbd5e1;{% endif %}">Validity</td>
-                        <td style="padding: 7px 12px; color: #0f172a; font-weight: 600;{% if plant_capacity %} border-bottom: 1px solid #cbd5e1;{% endif %}">{{ validity_display }}</td>
-                    </tr>
-                    {% if plant_capacity %}
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 7px 12px; border-right: 1px solid #cbd5e1; background-color: #ffffff;">System Capacity</td>
-                        <td style="padding: 7px 12px; color: #0f172a;">{{ plant_capacity }}</td>
-                    </tr>
-                    {% endif %}
-                </table>
+        <div class="sub-heading">CONTROL SYSTEMS:</div>
+        <p><strong>1. &nbsp;&nbsp; Main Control Panel</strong></p>
+        <p style="padding-left: 24px;">
+            The main control panel comprises of Inverter &amp; PLC. The device uses a computerized system, which controls
+            the lateral and vertical movements and positioning of cars and allows for automatic recall of pallets. The
+            system also has self-diagnostic features to detect trouble, if any and to display the same with error message.
+            It also has a number of protection systems in built to protect the system from:
+        </p>
+        <ul style="padding-left: 48px;">
+            <li>Over / under voltage protection</li>
+            <li>Over current protection and overload protection</li>
+            <li>Error detection</li>
+        </ul>
 
-                <!-- BLUE HIGHLIGHT BANNER BOX -->
-                <div style="background-color: #f0f7fc; border: 1.5px solid #7cb5ec; padding: 10px 14px; text-align: center; border-radius: 2px; margin-bottom: 5px;">
-                    <span style="font-size: 13.5px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.3px;">Pure Water. Trusted Expertise.</span>
-                </div>
-                <div style="font-size: 8.5px; color: #64748b; text-align: left; line-height: 1.45;">
-                    Final process design and output quality are subject to raw-water analysis, site inspection and mutually approved technical specifications.
-                </div>
-            </div>
+        <!-- ==================== PAGE 5: OPERATING PANEL, SAFETY, MAINTENANCE ==================== -->
+        <div class="page-break"></div>
 
-            <div style="page-break-after: always;"></div>
+        <p><strong>2. &nbsp;&nbsp; Operating Panel</strong></p>
+        <p style="padding-left: 24px;">
+            This is located outside the parking system at a convenient location. It comprises of ten key recall
+            buttons/touch screen, by using these buttons, we can feed the car numbers for identification. The system also
+            contains key switch for supply on-off control and emergency stop switch. For retrieval of car the car uses to
+            recall specific car numbers. The emergency stop button is used to shut off the system in case of any emergency.
+        </p>
 
-            <!-- 1. QUOTATION & PARTY DETAILS (MATCHING SCREENSHOT 2) -->
-            <div class="party-details-section" style="margin-top: 6px; margin-bottom: 18px;">
-                <div style="font-size: 17px; font-weight: 800; color: #1e3a8a; margin-bottom: 10px; letter-spacing: -0.2px;">
-                    1. QUOTATION &amp; PARTY DETAILS
-                </div>
+        <div class="sub-heading">SAFETY DEVICES:</div>
+        <p>The system is provided with the safety devices mentioned below</p>
+        <ol>
+            <li>
+                <strong>Photo Sensor</strong> &ndash; These are mounted on the front structural pillars. If the car has not
+                fully entered onto the pallet or any person or thing passes the same during system operation, the same is
+                detected by the sensor and warning buzzer sounds. If the sensor is activated, the System does not operate
+                at all. Also it sense the car is in center or not. If car is not parked properly, then it will sense and
+                shows the error/ buzzer.
+            </li>
+            <li>
+                <strong>Over-travel Limit Switches</strong> &ndash; These are fitted on top and bottom level of the system
+                to prevent over travel of lift in vertical movement.
+            </li>
+            <li>
+                <strong>Emergency Stop switch</strong> &ndash; This switch is installed inside the operating panel. If the
+                switch is activated in emergency, the power is cut off to the main motor and all operations are stopped.
+            </li>
+            <li>
+                <strong>Parking guidance lamp</strong> &ndash; This is mounted in the entrance room, which guides to park
+                the car on the pallet in the right position.
+            </li>
+            <li>
+                <strong>Impact softening device</strong> &ndash; This is mounted in the pit. It takes care about free fall
+                of car lift impact.
+            </li>
+        </ol>
 
-                <!-- INTRO PARAGRAPH CALLING FORM SUBJECT DYNAMICALLY -->
-                <div style="font-size: 10px; color: #1e293b; line-height: 1.6; margin-bottom: 16px;">
-                    We thank {% if company_name %}{% if not company_name|lower|slice:":3" == "m/s" %}M/S {% endif %}{{ company_name }}{% else %}the client{% endif %} for the opportunity to submit our proposal for {{ subject|default:proposal_title|default:'Water Treatment Plant & Equipment' }}. The offer prioritises dependable operation, maintainability and hygienic treatment.
-                </div>
+        <div class="sub-heading">MAINTENANCE COST:</div>
+        <ul>
+            <li>Due to rigid design, the life of the equipment is conservatively expected to be at least 20 years. If maintained it compares with elevators.</li>
+            <li>The noise pollution level depends on the location and type of structure and it is below 85 db.</li>
+            <li>The self-diagnostic features incorporated in the computerised control panel make fault location easy and minimize down time.</li>
+            <li>The equipment comes with one year warranty/Free Maintenance and thereafter the annual maintenance contract shall have to be entered into by you.</li>
+        </ul>
 
-                <!-- CUSTOMER BILLING TO DETAILS -->
-                <div style="font-size: 11.5px; font-weight: 700; color: #0284c7; margin-bottom: 5px;">
-                    Billing To
-                </div>
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #cbd5e1; font-size: 9.5px;">
-                    <tr>
-                        <td style="width: 25%; font-weight: 700; color: #1e293b; padding: 6px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Company Name</td>
-                        <td style="padding: 6px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ company_name|default:'-' }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 6px 10px; border-right: 1px solid #e2e8f0;">Billing Address</td>
-                        <td style="padding: 6px 10px; color: #334155; line-height: 1.45;">
-                            {{ address|default:'-' }}{% if city and not city in address %}, {{ city }}{% endif %}{% if state and not state in address %}, {{ state }}{% endif %}
-                            {% if gst_number %}<br><strong>GSTIN:</strong> {{ gst_number }}{% endif %}
-                            {% if contact_person %}<br><strong>Contact:</strong> {{ contact_person }}{% if mobile_number %} | {{ mobile_number }}{% endif %}{% endif %}
-                        </td>
-                    </tr>
-                </table>
+        <!-- ==================== PAGE 6: SCOPE OF WORK ==================== -->
+        <div class="page-break"></div>
 
-                <!-- CUSTOMER SHIPPING TO (SITE DELIVERY) DETAILS -->
-                <div style="font-size: 11.5px; font-weight: 700; color: #0284c7; margin-bottom: 5px;">
-                    Shipping To (Installation Site / Delivery Address)
-                </div>
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #cbd5e1; font-size: 9.5px;">
-                    <tr>
-                        <td style="width: 25%; font-weight: 700; color: #1e293b; padding: 6px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Site / Company Name</td>
-                        <td style="padding: 6px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ ship_to_company_name|default:company_name|default:'-' }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 6px 10px; border-right: 1px solid #e2e8f0;">Shipping Address</td>
-                        <td style="padding: 6px 10px; color: #334155; line-height: 1.45;">
-                            {{ ship_to_address|default:address|default:'-' }}{% if ship_to_city and not ship_to_city in ship_to_address %}, {{ ship_to_city }}{% elif city and not city in address %}, {{ city }}{% endif %}{% if ship_to_state and not ship_to_state in ship_to_address %}, {{ ship_to_state }}{% elif state and not state in address %}, {{ state }}{% endif %}{% if ship_to_pincode and not ship_to_pincode in ship_to_address %} – {{ ship_to_pincode }}{% endif %}
-                            {% if ship_to_gst_number %}<br><strong>Site GSTIN:</strong> {{ ship_to_gst_number }}{% elif gst_number %}<br><strong>Site GSTIN:</strong> {{ gst_number }}{% endif %}
-                            {% if ship_to_contact_person %}<br><strong>Site Contact:</strong> {{ ship_to_contact_person }}{% if ship_to_mobile_number %} | {{ ship_to_mobile_number }}{% endif %}{% elif contact_person %}<br><strong>Site Contact:</strong> {{ contact_person }}{% if mobile_number %} | {{ mobile_number }}{% endif %}{% endif %}
-                        </td>
-                    </tr>
-                </table>
+        <div class="section-heading">SCOPE OF WORK</div>
+        <table class="tedra-table">
+            <thead>
+                <tr>
+                    <th style="width: 34px; text-align: center;">NO.</th>
+                    <th>SCOPE</th>
+                    <th style="width: 56px; text-align: center;">TASPL</th>
+                    <th style="width: 58px; text-align: center;">CLIENT</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">1.</td>
+                    <td>All material required for model Tower parking system as per approved layout i.e. power pack, sliding motor, chain, pallets, steel structure, hydraulic cylinder, anchor bolts, control panel, operation panel, pallet guide rail, sensors.</td>
+                    <td style="text-align: center;">&#10003;</td>
+                    <td style="text-align: center;"></td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">2.</td>
+                    <td>Installation &amp; erection of systems.</td>
+                    <td style="text-align: center;">&#10003;</td>
+                    <td style="text-align: center;"></td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">3.</td>
+                    <td>Testing &amp; commissioning after installation</td>
+                    <td style="text-align: center;">&#10003;</td>
+                    <td style="text-align: center;"></td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">4.</td>
+                    <td>12 months post commissioning maintenance.</td>
+                    <td style="text-align: center;">&#10003;</td>
+                    <td style="text-align: center;"></td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">5.</td>
+                    <td>Erection of temporary store for parking material before delivery of material.</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">6.</td>
+                    <td>Power supply to control panel as mentioned in approved layout</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">7.</td>
+                    <td>Deployment of security therein during installation execution period</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">8.</td>
+                    <td>Lighting</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">9.</td>
+                    <td>Minor builder work</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">10.</td>
+                    <td>Foundation/pedestals before delivery of material as mentioned in approved drawing in consultation with RCC consultant</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center; font-weight: 700;">11.</td>
+                    <td><strong>SHED /CLADDING above open parking systems.</strong></td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">12.</td>
+                    <td>Safety barricades in drive way if any. Fabricated platform between two systems gaps.</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">13.</td>
+                    <td>Area where car parkers going to be installed to be completed with flooring. side wall, back wall, columns (if any), in the car parking area to be plasters and white washed before delivery of material.</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center; font-weight: 700;">14.</td>
+                    <td><strong>Mathadi worker issues, local labour unions</strong></td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">15.</td>
+                    <td>Lighting &amp; electricity for the installation</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">16.</td>
+                    <td>Re-loading, re- shifting etc. of material at site</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">17.</td>
+                    <td>Firefighting sprinklers</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">18.</td>
+                    <td>Motor Vehicles / dead load for final handing over trials.</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center; font-weight: 700;">19.</td>
+                    <td><strong>Space for material Storage</strong></td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center;">20.</td>
+                    <td>Statutory clearance, Local bodies, Municipal Corporation etc</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center;">21.</td>
+                    <td>Technical Clearance from, Third party, Architects, Consultants, Advisor or Institutions</td>
+                    <td style="text-align: center;"></td>
+                    <td style="text-align: center;">&#10003;</td>
+                </tr>
+            </tbody>
+        </table>
 
-                <!-- SUPPLIER DETAILS (FIXED INFO) -->
-                <div style="font-size: 11.5px; font-weight: 700; color: #0284c7; margin-bottom: 5px;">
-                    Supplier Details
-                </div>
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #cbd5e1; font-size: 9.5px;">
-                    <tr>
-                        <td style="width: 25%; font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Legal Name</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">D S WATER TECH PRIVATE LIMITED</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">CIN</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a;">U28195PN2025PTC243252</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">GSTIN</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">27AALCD8065C1ZJ</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Manufacturing Plant</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #334155;">S No. 156/5A, Belhekar Wasti, Manjari Bk, Hadapsar, Pune City, Maharashtra – 411028</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Corporate Office</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #334155;">Office No. 216, 2nd Floor, Deccan Heights, Opp. KFC, near PMT Bus Stop, above Joshi Wadewale, Deccan, Pune – 411004</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-right: 1px solid #e2e8f0;">Email / Contact</td>
-                        <td style="padding: 5px 10px; color: #334155;">dswatertech1@gmail.com | +91 866-827-4241 | +91 9405770468</td>
-                    </tr>
-                </table>
+        <!-- ==================== PAGE 7: SITE REQUIREMENTS ==================== -->
+        <div class="page-break"></div>
 
-                <!-- SUPPLIER'S PAYMENT DETAILS (FETCHED DYNAMICALLY FROM BILLING APP) -->
-                <div style="font-size: 11.5px; font-weight: 700; color: #0284c7; margin-bottom: 5px;">
-                    Supplier’s Payment Details
-                </div>
-                <table style="width: 65%; border-collapse: collapse; margin-bottom: 8px; border: 1px solid #cbd5e1; font-size: 9.5px;">
-                    <tr>
-                        <td style="width: 36%; font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Bank Name</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ billing_detail.bank_name }}{% if billing_detail.branch_name %}, {{ billing_detail.branch_name }}{% endif %}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Account No</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ billing_detail.account_number }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">IFSC Code</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ billing_detail.ifsc_code }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">Account Holders Name</td>
-                        <td style="padding: 5px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">{{ billing_detail.account_holder_name|default:'D S Water Tech PVT LTD' }}</td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: 700; color: #1e293b; padding: 5px 10px; border-right: 1px solid #e2e8f0;">Contact</td>
-                        <td style="padding: 5px 10px; color: #334155;">{{ billing_detail_contact|default:'+91 9881653030' }}</td>
-                    </tr>
-                </table>
-                <div style="font-size: 8.5px; color: #64748b; margin-top: 6px; margin-bottom: 14px; line-height: 1.45;">
-                    Please verify billing particulars and GSTIN before issuing the purchase order. The tax invoice will be raised using the supplier GSTIN stated above.
-                </div>
-            </div>
+        <table class="tedra-table" style="border: none;">
+            <thead>
+                <tr>
+                    <th colspan="2" style="border: none; font-size: 11px;">SITE REQUIREMENTS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="alt-light">
+                    <td style="width: 130px; border: none; vertical-align: top;">Construction works:</td>
+                    <td style="border: none;">
+                        Concrete thickness of at least 180mm. Min. C20/25 Grade. Compliant to static loads listed on data sheet.<br />
+                        Perfectly flat walls &ndash; gaps created by uneven walls or bored piers will need to be filled by client, additional fixings may be required which will be at additional cost.<br />
+                        Steel or concrete lintel to be provided by client to hang gates 2200mm from finished floor level.
+                    </td>
+                </tr>
+                <tr class="white-row">
+                    <td style="border: none; vertical-align: top;">Electrical:</td>
+                    <td style="border: none;">
+                        1x 3ph 16a supply provided to lockable isolator per system, location to be coordinated.<br />
+                        Systems will be wired to AS3000 using surface mounted conduits. Permanent power must be on site before installation will commence, revisits due to lack of power may be charged additionally.
+                    </td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="border: none; vertical-align: top;">Drainage:</td>
+                    <td style="border: none;">
+                        Pit must be kept dry and free from standing water to maintain corrosion protection warranty. Drain and sump location must comply with data sheet specifications.
+                    </td>
+                </tr>
+                <tr class="white-row">
+                    <td style="border: none; vertical-align: top;">Lighting:</td>
+                    <td style="border: none;">Sufficient lighting for the driver&rsquo;s side must be installed by customer after parking system installation.</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="border: none; vertical-align: top;">Ventilation:</td>
+                    <td style="border: none;">Ventilation system of the parking area should be designed to keep relative humidity under 80%.</td>
+                </tr>
+                <tr class="white-row">
+                    <td style="border: none; vertical-align: top;">Fire safety:</td>
+                    <td style="border: none;">All fire safety requirements to be installed by client after installation of parking system to ensure no clash of services.</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="border: none; vertical-align: top;">Guarding and handrails:</td>
+                    <td style="border: none;">Any non-active sides of system to be protected by fencing to AS5124. &ndash; By client.</td>
+                </tr>
+                <tr class="white-row">
+                    <td style="border: none; vertical-align: top;">Installation access:</td>
+                    <td style="border: none;">
+                        Installation area must be clear of scaffolding, builder&rsquo;s materials and other trades during installation.<br />
+                        Access ramps/suspended slabs to be back propped if required during delivery. Ramps greater than 20% slope may be subject to additional delivery charge. Pits to be clean and dry and within specified dimension range. Client to provide hand railing on pit edge.<br />
+                        General lighting in installation area to minimum 50 lux.<br />
+                        Parking systems must not be used for storage of builder&rsquo;s materials prior to handover.
+                    </td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="border: none; vertical-align: top;">Post installation:</td>
+                    <td style="border: none;">Systems must not be used for storage of builder&rsquo;s materials.</td>
+                </tr>
+                <tr class="white-row">
+                    <td style="border: none; vertical-align: top;">Additional:</td>
+                    <td style="border: none;">Please refer to data sheet for full requirements. Shop drawings to be issued for coordination. Data sheet and shop drawings take precedence over all other project drawings.</td>
+                </tr>
+            </tbody>
+        </table>
 
-            <div style="page-break-after: always;"></div>
+        <!-- ==================== PAGE 8: PRICE OFFER & TERMS OF PAYMENT ==================== -->
+        <div class="page-break"></div>
 
-            <!-- DYNAMIC PROPOSAL CUSTOM SECTIONS (HEADINGS, DESCRIPTIONS, TABLES, BOLD BOXES, NOTES, BULLETS) -->
-            {% if custom_sections %}
-            {% for sec in custom_sections %}
-            <div style="margin-top: 14px; margin-bottom: 16px; page-break-inside: auto;">
-                <div style="font-size: 12.5px; font-weight: 800; color: #0369a1; text-transform: uppercase; margin-bottom: 5px; border-bottom: 1.5px solid #0284c7; padding-bottom: 3px; letter-spacing: 0.2px;">
-                    {{ sec.title }}
-                </div>
-                {% if sec.description %}
-                <div style="font-size: 10px; color: #334155; margin-bottom: 8px; line-height: 1.5;">
-                    {{ sec.description }}
-                </div>
-                {% endif %}
-
-                {% for blk in sec.blocks %}
-                    {% if blk.type == 'table' %}
-                        {% if blk.title %}
-                        <div style="font-size: 10.5px; font-weight: 700; color: #0f172a; margin-top: 8px; margin-bottom: 4px;">{{ blk.title }}</div>
-                        {% endif %}
-                        <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9.5px; border: 1px solid #cbd5e1;">
-                            <thead>
-                                <tr style="background-color: #0369a1; color: #ffffff;">
-                                    {% for h in blk.headers %}
-                                    <th style="padding: 5px 8px; border: 1px solid #0284c7; font-weight: bold; text-align: left;">{{ h }}</th>
-                                    {% endfor %}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for r in blk.rows %}
-                                <tr style="background-color: {% cycle '#ffffff' '#f8fafc' %};">
-                                    {% for cell in r %}
-                                    <td style="padding: 4px 8px; border: 1px solid #e2e8f0; color: #1e293b; vertical-align: top;">{{ cell }}</td>
-                                    {% endfor %}
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    {% elif blk.type == 'highlight' or blk.type == 'bold' %}
-                        <div style="border: 1.5px solid #0284c7; background-color: #f0f9ff; color: #0369a1; font-weight: 700; font-size: 10px; padding: 8px 12px; border-radius: 4px; text-align: center; margin: 8px 0; line-height: 1.45;">
-                            {{ blk.content }}
-                        </div>
-                    {% elif blk.type == 'note' %}
-                        <div style="border-left: 3.5px solid #f59e0b; background-color: #fffbeb; color: #92400e; font-size: 9.5px; padding: 6px 10px; margin: 8px 0; line-height: 1.45; border-radius: 0 4px 4px 0;">
-                            <strong>Note:</strong> {{ blk.content }}
-                        </div>
-                    {% elif blk.type == 'bullets' or blk.type == 'text' %}
-                        {% if blk.title %}
-                        <div style="font-size: 10.5px; font-weight: 700; color: #0f172a; margin-top: 6px; margin-bottom: 4px;">{{ blk.title }}</div>
-                        {% endif %}
-                        {% if blk.bullets %}
-                        <ul style="margin: 0 0 8px 16px; padding: 0; font-size: 9.5px; color: #334155; line-height: 1.45;">
-                            {% for b in blk.bullets %}
-                            <li>{{ b }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% elif blk.content %}
-                        <div style="font-size: 9.5px; color: #334155; line-height: 1.45; margin-bottom: 8px;">{{ blk.content }}</div>
-                        {% endif %}
-                    {% endif %}
-                {% endfor %}
-            </div>
-            {% endfor %}
-            {% endif %}
-
-            <!-- COMMERCIAL SECTION HEADING -->
-            <div style="font-size: 12.5px; font-weight: 800; color: #0369a1; text-transform: uppercase; margin-top: 16px; margin-bottom: 6px; border-bottom: 1.5px solid #0284c7; padding-bottom: 3px; letter-spacing: 0.2px;">
-                COMMERCIAL OFFER &amp; PRICE SCHEDULE
-            </div>
-
-            <!-- ITEMS SECTION -->
-            <div class="items-section">
-                <table class="items-table">
-                    <thead>
-                        <tr>
-                            {% if has_extra_discount %}
-                            <th style="width: 32%; text-align: left;" class="text-left">Products / Services</th>
-                            <th style="width: 10%; text-align: center;" class="text-center">Quantity</th>
-                            <th style="width: 12%; text-align: right;" class="text-right">Unit Price</th>
-                            <th style="width: 16%; text-align: right;" class="text-right">GST %</th>
-                            <th style="width: 16%; text-align: right;" class="text-right">Extra Discount %</th>
-                            <th style="width: 14%; text-align: right;" class="text-right">Amount</th>
-                            {% else %}
-                            <th style="width: 42%; text-align: left;" class="text-left">Products / Services</th>
-                            <th style="width: 12%; text-align: center;" class="text-center">Quantity</th>
-                            <th style="width: 14%; text-align: right;" class="text-right">Unit Price</th>
-                            <th style="width: 17%; text-align: right;" class="text-right">GST %</th>
-                            <th style="width: 15%; text-align: right;" class="text-right">Amount</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in quotation_items %}
-                        <tr>
-                            <td style="text-align: left;">
-                                <div class="product-name">{{ item.product_name }}</div>
-                                {% if item.product_code %}
-                                <div class="product-code">Product Code: {{ item.product_code }}</div>
-                                {% endif %}
-                                {% if item.description_bullets or item.description %}
-                                <div class="product-desc-title">Description:</div>
-                                {% if item.description_bullets %}
-                                <div class="product-desc-bullets">
-                                    {% for bullet in item.description_bullets %}
-                                    <div class="desc-bullet-item">&bull; {{ bullet }}</div>
-                                    {% endfor %}
-                                </div>
-                                {% elif item.description %}
-                                <div class="product-desc">{{ item.description }}</div>
-                                {% endif %}
-                                {% endif %}
-                            </td>
-                            <td class="text-center" style="text-align: center; color: #0f172a; font-weight: 500;">{{ item.quantity|floatformat:2 }} {{ item.unit }}</td>
-                            <td class="text-right" style="text-align: right; color: #0f172a; font-weight: 500;">{{ item.unit_price|floatformat:2|intcomma }}</td>
-                            <td class="text-right" style="text-align: right; color: #0f172a; font-weight: 500; white-space: nowrap;">
-                                {% if item.gst_percentage is not None %}{{ item.gst_percentage|floatformat:"-2" }}%{% else %}18%{% endif %}
-                                <span style="font-size: 8.5px; color: #475569;">(₹ {{ item.gst_amount|floatformat:2|intcomma }})</span>
-                            </td>
-                            {% if has_extra_discount %}
-                            <td class="text-right" style="text-align: right; color: #0f172a; font-weight: 500; white-space: nowrap;">
-                                {% if item.extra_discount and item.extra_discount > 0 %}
-                                {{ item.extra_discount|floatformat:"-2" }}%
-                                <span style="font-size: 8.5px; color: #475569;">(₹ {{ item.extra_discount_amount|floatformat:2|intcomma }})</span>
-                                {% else %}
-                                -
-                                {% endif %}
-                            </td>
-                            {% endif %}
-                            <td class="amount-col" style="text-align: right;">₹ {{ item.total_with_gst|floatformat:2|intcomma }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="{% if has_extra_discount %}6{% else %}5{% endif %}" class="text-center" style="color: #64748b; padding: 16px;">No quotation items found.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- TOTALS SECTION (HORIZONTAL SUMMARY TABLE WITH HEADER & ROWS) -->
-            <div class="totals-container">
-                <table class="totals-table">
-                    <thead>
-                        <tr>
-                            <th>Untaxed Amount</th>
-                            {% if gst_type == "NO_GST" %}
-                            <th>Tax Treatment</th>
-                            {% elif gst_type == "IGST" %}
-                            <th>IGST</th>
-                            {% elif cgst_amount and sgst_amount %}
-                            <th>SGST</th>
-                            <th>CGST</th>
-                            {% else %}
-                            <th>GST ({{ gst_percentage|default:"18"|floatformat:0 }}%)</th>
-                            {% endif %}
-                            {% if total_extra_discount and total_extra_discount > 0 %}
-                            <th>Extra Discount</th>
-                            {% endif %}
-                            <th class="grand-header">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>₹ {{ subtotal|floatformat:2|intcomma }}</td>
-                            {% if gst_type == "NO_GST" %}
-                            <td style="color: #64748b; font-weight: bold;">No GST (0%)</td>
-                            {% elif gst_type == "IGST" %}
-                            <td>₹ {{ igst_amount|floatformat:2|intcomma }}</td>
-                            {% elif cgst_amount and sgst_amount %}
-                            <td>₹ {{ sgst_amount|floatformat:2|intcomma }}</td>
-                            <td>₹ {{ cgst_amount|floatformat:2|intcomma }}</td>
-                            {% else %}
-                            <td>₹ {{ gst_amount|floatformat:2|intcomma }}</td>
-                            {% endif %}
-                            {% if total_extra_discount and total_extra_discount > 0 %}
-                            <td style="color: #dc2626;">- ₹ {{ total_extra_discount|floatformat:2|intcomma }}</td>
-                            {% endif %}
-                            <td class="grand-val">₹ {{ grand_total|floatformat:2|intcomma }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- TERMS & CONDITIONS SECTION (STARTS BELOW TOTALS, USES FULL 100% PAGE WIDTH) -->
-            {% if terms_list %}
-            <div class="terms-section">
-                <div class="terms-title">Terms Condition</div>
-                <div class="terms-content">
-                    {% for term in terms_list %}
-                    <div class="term-item">
-                        {% if term.bullets %}
-                            {% for b in term.bullets %}
-                            <div class="term-bullet-line">&bull; {{ b }}</div>
-                            {% endfor %}
-                        {% elif term.description %}
-                            <div class="term-bullet-line">&bull; {{ term.description }}</div>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- BANK & BILLING DETAILS SECTION -->
-            {% if billing_detail %}
-            <div style="clear: both; margin-top: 15px; margin-bottom: 15px; width: 100%; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 12px; background-color: #f8fafc;">
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr>
-                        <td style="vertical-align: top; font-size: 9.5px; line-height: 1.5; color: #1e293b;">
-                            <div style="font-weight: bold; color: #3b7b99; font-size: 10.5px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Bank &amp; Payment Details</div>
-                            <div><strong>Bank Name:</strong> {{ billing_detail.bank_name }} {% if billing_detail.branch_name %}({{ billing_detail.branch_name }}){% endif %}</div>
-                            <div><strong>Beneficiary / A/C Name:</strong> {{ billing_detail.account_holder_name }}</div>
-                            <div><strong>Account Number:</strong> {{ billing_detail.account_number }} ({{ billing_detail.account_type }})</div>
-                            <div><strong>IFSC Code:</strong> {{ billing_detail.ifsc_code }}</div>
-                            {% if billing_detail.upi_id %}
-                            <div><strong>UPI ID:</strong> {{ billing_detail.upi_id }}</div>
-                            {% endif %}
-                            {% if billing_detail.notes %}
-                            <div style="font-style: italic; color: #475569; margin-top: 3px;"><strong>Note:</strong> {{ billing_detail.notes }}</div>
-                            {% endif %}
-                        </td>
-                        {% if qr_code_base64 %}
-                        <td style="vertical-align: top; text-align: right; width: 90px;">
-                            <div style="font-size: 8.5px; color: #64748b; margin-bottom: 2px; text-align: center;">Scan to Pay</div>
-                            <img src="{{ qr_code_base64 }}" style="width: 75px; height: 75px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px; background: #fff;" alt="Payment QR" />
-                        </td>
-                        {% endif %}
-                    </tr>
-                </table>
-            </div>
-            {% endif %}
-
-            <!-- SIGNATURES SECTION -->
-            <table class="signature-table">
+        <div class="section-heading">PRICE OFFER FOR SUPPLY OF MATERIAL &amp; INSTALLATION</div>
+        <table class="price-table">
+            <thead>
+                <tr>
+                    <th style="width: 44%;">System</th>
+                    <th style="width: 14%;">No of<br />Pallets</th>
+                    <th style="width: 18%;">Rate/<br />Pallet</th>
+                    <th style="width: 24%;">Amount<br />Rs.</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in quotation_items %}
                 <tr>
                     <td>
-                        <div class="sig-line">Customer Acceptance</div>
-                    </td>
-                    <td style="text-align: right;">
-                        <div style="font-weight: bold; font-size: 10px; color: #1e3a8a; margin-bottom: 2px;">For D S WATER TECH PRIVATE LIMITED</div>
-                        {% if signature_base64 %}
-                        <div style="margin-bottom: 2px;">
-                            <img src="{{ signature_base64 }}" style="max-height: 48px; max-width: 140px; object-fit: contain; display: inline-block;" alt="Authorized Signature" />
+                        <strong>{{ item.product_name }}</strong>
+                        {% if item.description_bullets %}
+                        <div style="font-size: 9px; color: #334155; margin-top: 2px;">
+                            {% for b in item.description_bullets %}
+                            <div>&bull; {{ b }}</div>
+                            {% endfor %}
                         </div>
-                        <div class="sig-line" style="margin-top: 0;">Authorized Signatory</div>
-                        {% else %}
-                        <div class="sig-line">Authorized Signatory</div>
                         {% endif %}
+                    </td>
+                    <td style="text-align: center;">{{ item.quantity|floatformat:0 }}</td>
+                    <td style="text-align: right;">{{ item.unit_price|floatformat:2|intcomma }}</td>
+                    <td style="text-align: right;">{{ item.base_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td>___________________</td>
+                    <td style="text-align: center;">_______</td>
+                    <td style="text-align: right;">_________</td>
+                    <td style="text-align: right;">0.00</td>
+                </tr>
+                {% endfor %}
+                <tr>
+                    <td style="text-align: right; font-weight: 700;">(A)</td>
+                    <td colspan="2" style="font-weight: 700;">Total</td>
+                    <td style="text-align: right;">{{ subtotal|floatformat:2|intcomma }}</td>
+                </tr>
+                {% if gst_type != 'NO_GST' %}
+                <tr>
+                    <td style="text-align: right; font-weight: 700;">(B)</td>
+                    <td colspan="2" style="font-weight: 700;">GST @ {{ gst_percentage|floatformat:0 }}%</td>
+                    <td style="text-align: right;">{{ gst_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endif %}
+                {% if has_extra_discount and total_extra_discount > 0 %}
+                <tr>
+                    <td style="text-align: right; font-weight: 700;">(C)</td>
+                    <td colspan="2" style="font-weight: 700;">Discount</td>
+                    <td style="text-align: right;">- {{ total_extra_discount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td colspan="3" style="text-align: right; font-weight: 700;">
+                        Total Cost for {% if total_quantity and total_quantity > 0 %}{{ total_quantity|floatformat:0 }}{% else %}______{% endif %} Pallets
+                    </td>
+                    <td style="text-align: right; font-weight: 700;">Rs. {{ grand_total|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td colspan="4" style="font-weight: 700;">
+                        In Words: Rupees {{ grand_total_in_words|default:"__________________________________" }} Only.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="note-blue">
+            The price given is for standard equipment with assumptions. It includes manufacturing erection, testing,
+            commissioning and 12 months of free service post handing over. Taxes shall be extra as are applicable on the
+            date of billing.
+        </div>
+        <div class="note-blue">
+            Any changes in design part in case recommended by RCC consultant structural engineer due to site condition or
+            statutory requirements will have impact on pricing offered that has to be mutually discussed pre finalization
+            of final drawings.
+        </div>
+
+        <div class="section-heading">TERMS OF PAYMENT</div>
+        <table class="tedra-table">
+            <thead>
+                <tr>
+                    <th style="width: 56px; text-align: center;">%</th>
+                    <th>TERMS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="alt-dark">
+                    <td style="text-align: center; font-weight: 700;">50</td>
+                    <td>Advance payment along with the LOI OR purchase order.</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center; font-weight: 700;">40</td>
+                    <td>Against material readiness at Tedra Factory</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td style="text-align: center; font-weight: 700;">10</td>
+                    <td>On completion of Installation (Against handing over).</td>
+                </tr>
+                <tr class="alt-light">
+                    <td colspan="2">
+                        The price given includes price for customized design, manufacture, erection, testing and
+                        commissioning and 12 months of free services post handing over. Any changes in taxes works
+                        contract tax, etc., if any will be charged.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="sub-heading">OFFER VALIDITY</div>
+        <p>
+            *Due to high volatility in steel price this offer price is valid only for {{ validity_days|default:10 }} Days
+            &amp; our price is subject to revision every week thereafter, till the order is finalized and advance
+            received whichever is later from the customer.
+        </p>
+        <p>
+            Depending on prevailing market price of steel for every rupee increase in per KG. of steel the price of
+            stack /Jack shall go up by Rs.1200, Puzzle &ndash; Rs.1500, Rotary and Tower by Rs.2000. Corresponding
+            reduction in steel price if any, shall also be offered to customers benefit.
+        </p>
+
+        <!-- ==================== PAGE 9: BANK DETAILS, DELIVERY, WARRANTY ==================== -->
+        <div class="page-break"></div>
+
+        <div class="sub-heading">OUR BANK AND OTHER DETAILS</div>
+        <table class="tedra-table">
+            <tbody>
+                <tr class="alt-dark">
+                    <td style="width: 170px;">Name of Firm</td>
+                    <td>{{ billing_detail.account_holder_name|default:"Tedra Automotive Solutions Pvt Ltd" }}</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>Bank Name</td>
+                    <td>{{ billing_detail.bank_name|default:"ICICI" }}</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>Account No</td>
+                    <td>{{ billing_detail.account_number|default:"050851000012" }}</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>IFSC Code</td>
+                    <td>{{ billing_detail.ifsc_code|default:"ICIC0000508" }}</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>Branch</td>
+                    <td>{{ billing_detail.branch_name|default:"Ambethan, Chakan" }}</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>City</td>
+                    <td>Pune</td>
+                </tr>
+                <tr class="alt-dark">
+                    <td>GST No</td>
+                    <td>{{ billing_detail.gst_number|default:"27AADCT1937D1ZI" }}</td>
+                </tr>
+                <tr class="alt-light">
+                    <td>PAN No</td>
+                    <td>{{ billing_detail.pan_number|default:"AADCT1937D" }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="sub-heading">DELIVERY SCHEDULE</div>
+        <table class="tedra-table" style="width: 68%;">
+            <thead>
+                <tr>
+                    <th style="text-align: center;">PROCESS</th>
+                    <th style="text-align: center;">TIME REQUIRE</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="alt-dark">
+                    <td style="text-align: center; font-weight: 700;">MANUFACTURE</td>
+                    <td style="text-align: center; font-weight: 700;">3 - 4 Months</td>
+                </tr>
+                <tr class="alt-light">
+                    <td style="text-align: center; font-weight: 700;">INSTALLATION</td>
+                    <td style="text-align: center; font-weight: 700;">3 - 4 Months</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p>
+            The above schedule is subject to permanent power supply being available at the site as per specifications
+            under Technical Details, for our uninterrupted usage during erection &amp; Commissioning. We shall have the
+            right to defer the date of dispatch of materials and subsequent erection in the event of the site not made
+            ready as required. However, the revised schedule of dispatch and erection shall be finalized on mutually agreed
+            terms.
+        </p>
+        <p>
+            We shall not be responsible for delay in the delivery and/or installation of the parking system in the
+            following cases if the terms of payment are not complied with, if the site is not ready in any respect such
+            as non-availability of permanent power supply or if ample and clear work space is not available for clear
+            installation.
+        </p>
+
+        <div class="sub-heading">TERMS OF WARRANTY</div>
+        <p><strong>1. &nbsp;&nbsp; Scope of Warranty:</strong></p>
+        <p>
+            We shall undertake to correct and make good any defect which may develop under normal and proper use of the
+            equipment within the warranty period herein after mentioned and which is solely due to faulty design, material
+            or workmanship provided that we are notified of the defect within the warranty period.
+        </p>
+        <p>
+            We shall provide free maintenance on the equipment during the warranty period. Such maintenance will consist
+            of examinations and any necessary lubrication and adjustments of the equipment once a quarter by competent
+            personnel under our direction and supervision. The examination and adjustments shall comprise:
+        </p>
+        <ul>
+            <li>Checking of wire ropes/ chains to equalize the tension.</li>
+            <li>Repair/ adjustment of conductor cables.</li>
+            <li>Examination of safety devices and routine safety checks.</li>
+            <li>Examination and adjustment of motors, brakes, bearings, switches, etc.</li>
+        </ul>
+        <p>
+            We shall also provide emergency breakdown service for minor adjustment should trouble develop between regular
+            examinations and you agree to notify us promptly of any such trouble. All work will be performed during the
+            regular working hours of our regular working days except for emergency minor adjustment callback service,
+            which will be provided also during any overtime hours.
+        </p>
+
+        <p><strong>2. &nbsp;&nbsp; Warranty Period:</strong></p>
+        <p>The warranty period for a module will be the following-</p>
+        <p>
+            Twelve months from the date of handing over of the module. Customer shall be intimated about the dates of
+            handing over and joint team to conduct handing over process to be formed within one week of such intimation.
+        </p>
+        <p>12 Months from the date of hand over or 18 months of dispatch whichever is earlier.</p>
+        <p>
+            If project timelines are beyond 6 months, in that case free warranty shall be considered from the date of 18
+            month of last dispatch &amp; 12 month from the date of hand over whichever is earlier.
+        </p>
+        <p>
+            Delays in building completion, site clearance, statutory approvals of building, availability of permanent power
+            supply, delay in taking over or commencing use of the module and any other not ascribed to TEDRA will be
+            included in the warranty period. All liability on our part ceases at the termination of warranty period.
+        </p>
+        <p>
+            Upon Handing over for any load trials demonstration or actual trials with cars that need to be conducted
+            customer should provide the necessary cars or dead load to carry out these trials.
+        </p>
+        <p>
+            Upon completion of installation customer shall be notified by Tedra and offered a joint inspection of site to
+            be conducted within 7 days of installation completion for handing over of site. Delay, failure or
+            unwillingness by the customer for any reason should be informed in writing and revised dates decided mutually.
+            If the delay in taking over continues beyond 30 days from the offer of handing over, TEDRA shall consider the
+            project as to be deemed handed over and warranty period shall commence effective from the date of original
+            notice issued for handing over.
+        </p>
+        <p>
+            Warranty shall cease if there are undue delays in project due to statutory, financial or legal matters at
+            customer end. If parking material continues to remain uninstalled due to unfavorable condition beyond a period
+            of 60 days from the date of dispatch of material, warranty shall be applicable pro-rata and shall cease if
+            delay extends 12 months.
+        </p>
+
+        <p><strong>3. &nbsp;&nbsp; Customer&rsquo;s Obligations:</strong></p>
+        <p>The scope of warranty stated above is subject to the following-</p>
+        <ul>
+            <li>Free and unhindered access to equipment and all area access which is necessary for the performance of the warranty service to our employees or representatives.</li>
+            <li>Keeping these areas free of falling objects, underground electrical wires and of tripping hazards etc. that pose a danger to those performing the warranty service.</li>
+            <li>Repair, alteration or replacement of, or any interference with, any of the equipment or any part thereof by any person or progression other than competent personnel under our direction and supervision not being directed or permitted without our prior consent. We will not unreasonably withhold such consent.</li>
+            <li>Prompt reporting of details of unsatisfactory running or irregular performance of the equipment to us. Immediately notifying us on any unit malfunctioning or functioning in a dangerous condition and removing the unit from service and taking all possible precautions to prevent its access/ use till we rectify the defect.</li>
+            <li>Prominent display of the material relating to safety/ use of equipment and applicable warnings in connection with the use of the equipment.</li>
+            <li>Parts excluded from the scope of warranty referred to below under &ldquo;Exclusions from Warranty&rdquo; being kept clean and in good condition.</li>
+            <li>Adequate lighting, cooling, moisture control and/ or ventilation as may be required in our judgment being provided to assist personnel deputed to carry out the warranty service.</li>
+            <li>You agree to compensate us for any damage to our material, tools or work on the premises from any cause beyond our reasonable control.</li>
+            <li>You agree to pay us the cost of renewals and repairs found by us to have been necessitated by reasons of negligence or misuse, including use for any purpose other than car parking, or any other cause beyond our control.</li>
+            <li>Customer to ensure that conditions are provided for site work in continuity without break. If site work is held for any reason not assigned to Tedra for more than 7 days, Tedra has the right to re-negotiate installation charges and shall not be held responsible for project deadlines committed.</li>
+            <li>Customer shall allow display of our brand Logo &ldquo;TEDRA&rdquo; in a maximum dimension 2ft/3ft to be displayed prominently at the site under construction till completion of the project i.e. till handover of the project.</li>
+            <li>Post successful handing over of parking system, customer to provide a comprehensive insurance policy against any accidents in parking system that involves individual user or nonusers of the installed system, parking equipment and cars parked thereon.</li>
+        </ul>
+
+        <p><strong>4. &nbsp;&nbsp; Limited Liability:</strong></p>
+        <p>Our liability is limited as specified in these conditions and does not include consequential damages, either direct or indirect, nor expenses for the following-</p>
+        <ul>
+            <li>Defects or depreciation caused by wear and tear.</li>
+            <li>Failure due to accidents, fire, lightning or any other similar abnormal occurrences.</li>
+            <li>Flooding, dampness, abnormalities in power supply to the equipment such as failure of earthing, voltage fluctuations, spikes, etc. or any other abnormal conditions.</li>
+            <li>Neglect, misuse or conditions resulting directly or indirectly due to circumstances beyond our control.</li>
+            <li>Any modifications, if carried out in the equipment.</li>
+            <li>Repairs or replacement carried out without our prior consent and/ or approval.</li>
+            <li>Damage and/ or loss to vehicles parked in the system or damage/ loss to third party property.</li>
+            <li>CUSTOMER shall, at all time, indemnify TEDRA and its employees, directors and officials against any Civil and Criminal liability arising out of any claim, demand, complaint, suit or criminal prosecution alleging manufacturing defect in EQUIPMENT or otherwise. Customer shall take all necessary steps to instruct the users of EQUIPMENT about all safety aspects and keep TEDRA and its employees, directors and officials indemnified against any such eventuality. Further, in the event any such complaint or prosecution is initialized against TEDRA or any of its employees, directors and officials, CUSTOMER shall at CUSTOMER&rsquo;S own cost take all necessary steps to defend and protect them from any harm or liability.</li>
+        </ul>
+        <p>Under warranty, only repair or replacement of defective parts will be done as deemed necessary by us. Under no circumstances is replacement of equipment warranted.</p>
+
+        <p><strong>5. &nbsp;&nbsp; Exclusions from Warranty:</strong></p>
+        <p>
+            It is agreed that we do not assume possession or control of any part of the equipment but such remains yours exclusively as the owner thereof.<br />
+            No work or service other than that specifically mentioned herein is included or intended.<br />
+            We assume no responsibility for items such as light fittings/ lamps/ starters/ chokes, fuses, external wiring to the equipment.<br />
+            We shall be required neither to make safety tests nor to install new attachments nor carry out structural or other alterations to the equipment whether or not recommended or directed by insurance companies or by Governmental authorities nor to make any replacements with any parts of different design.
+        </p>
+
+        <p><strong>6. &nbsp;&nbsp; Termination of Warranty:</strong></p>
+        <p>We shall have the right to terminate the warranty forthwith in any of the following events and our liability under the warranty shall therefore, cease-</p>
+        <ul>
+            <li>Where the beneficial ownership of the premises has changed.</li>
+            <li>Where in our opinion the equipment is or has been subjected to unreasonable use.</li>
+            <li>Where we are prevented from performing any warranty obligation by any cause outside our control.</li>
+            <li>Where in our opinion there is a material change in the original intent of the usage of the equipment or in the function or character of the premises.</li>
+            <li>Where without our consent, any work upon the equipment within the scope of this Agreement is undertaken by anyone other than our employees or authorized representatives.</li>
+            <li>Where you refuse or fail to carry out work or replacement falling outside the scope of warranty but necessary in our opinion for the performance of the equipment, within a reasonable period of time after written notice from us that such work or replacement is necessary.</li>
+            <li>Failure by customer to pay to us any compensation due to it as specified above under &ldquo;Customer&rsquo;s Obligations&rdquo; within thirty (30) days of it becoming due.</li>
+        </ul>
+
+        <p><strong>7. &nbsp;&nbsp; Force Majeure:</strong></p>
+        <p>
+            We shall be absolved of any obligation under their contract with the buyer in the event it is unable to provide the service under such contract for reasons beyond its control such as but not limited to, strike, labor unrest, lockout, fire, explosion, theft, flood, riot, civil commotion, war, malicious damage or mischief, breakdown of machinery, lack of shipping space, embargoes, acts of Government or acts of God, during the period till force majeure continues to affect their functioning.
+        </p>
+
+        <p><strong>8. &nbsp;&nbsp; Ownership:</strong></p>
+        <p>
+            Customer shall not assume ownership of parking equipment supplied by Tedra till final payment is made as per contract to Tedra, taking receipt of full payment from customer Tedra is within its rights to remove the equipment installed fully or partially and stop warranty service.
+        </p>
+
+        <p><strong>9. &nbsp;&nbsp; Jurisdiction:</strong></p>
+        <p>Our contract with the buyer shall be subject to jurisdiction of courts in Pune.</p>
+
+        <p><strong>10. &nbsp; Post Warranty Maintenance:</strong></p>
+        <p>
+            Post-warranty maintenance service will be provided by TASPL upon to your entering into an Annual Maintenance Contract with us at 4% of contract value (plus applicable taxes thereon) per year. Comprehensive AMC will be offered. Year to year increase will be 7 to 10 % of previous year.
+        </p>
+
+        {% if terms_list %}
+        <div class="sub-heading">ADDITIONAL TERMS &amp; CONDITIONS</div>
+        {% for term in terms_list %}
+        <div style="margin-bottom: 6px;">
+            <strong>{{ term.name }}</strong>
+            {% if term.bullets %}
+            <ul>
+                {% for b in term.bullets %}
+                <li>{{ b }}</li>
+                {% endfor %}
+            </ul>
+            {% elif term.description %}
+            <p>{{ term.description }}</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        {% if thank_you_note %}
+        <div style="margin-top: 14px; font-style: italic;">
+            {% if thank_you_lines %}
+                {% for line in thank_you_lines %}
+                <div>{{ line }}</div>
+                {% endfor %}
+            {% else %}
+                <div>{{ thank_you_note }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="sig-block" style="margin-top: 34px;">
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                    <td style="width: 45%; text-align: center; vertical-align: middle;">
+                        <div style="width: 78px; height: 78px; border: 1.5px solid #475569; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; text-align: center; font-size: 7px; font-weight: 700; color: #334155; padding: 6px; line-height: 1.2;">
+                            TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD. &bull; CHAKAN
+                        </div>
+                    </td>
+                    <td style="width: 55%; text-align: center; vertical-align: top;">
+                        <div style="font-weight: 700; font-size: 12px; margin-bottom: 36px;">For Tedra Automotive Solutions Pvt. Ltd.</div>
+                        {% if signature_base64 %}
+                        <img src="{{ signature_base64 }}" style="max-height: 44px; max-width: 140px; object-fit: contain; display: block; margin: 0 auto 4px auto;" alt="Authorized Signature" />
+                        {% endif %}
+                        <div style="font-weight: 700; font-size: 12px;">Authorized Signatory.</div>
                     </td>
                 </tr>
             </table>
-
-            <!-- THANK YOU NOTE SECTION (AT END AFTER SIGNATURE, FULL 100% PAGE WIDTH) -->
-            {% if thank_you_note %}
-            <div class="thank-you-section">
-                {% if thank_you_lines %}
-                    {% for line in thank_you_lines %}
-                    <div class="thank-you-line">{{ line }}</div>
-                    {% endfor %}
-                {% else %}
-                    <div class="thank-you-line">{{ thank_you_note }}</div>
-                {% endif %}
-            </div>
-            {% endif %}
         </div>
+
+        {% if is_html_preview %}
+        <div style="border-top: 1.5px solid #0b74b8; margin-top: 28px; padding-top: 6px;">
+            <table style="width: 100%; border-collapse: collapse; font-family: Cambria, Georgia, serif;">
+                <tr>
+                    <td style="text-align: left; vertical-align: top;">
+                        <div style="color: #0b74b8; font-size: 11px;">Offer for supply and installation of car parking system</div>
+                        <div style="color: #1e4e8c; font-size: 9px;">Doc No : QF/MKT/03</div>
+                    </td>
+                    <td style="text-align: right; vertical-align: bottom; color: #1e4e8c; font-size: 9px;">
+                        Rev No &amp; Date : 01/02/05/2023
+                    </td>
+                </tr>
+            </table>
+        </div>
+        {% endif %}
+
     </div>
 </body>
 

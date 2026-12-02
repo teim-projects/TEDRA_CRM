@@ -313,6 +313,16 @@ class QuotationViewSet(viewsets.ModelViewSet):
         if not version:
             return Response({"error": "No version found for this quotation"}, status=status.HTTP_404_NOT_FOUND)
             
+        format_param = request.query_params.get('format', '').lower()
+        if format_param == 'html':
+            try:
+                from .utils.pdf_generator import render_quotation_html
+                html_content = render_quotation_html(quotation, version)
+                return HttpResponse(html_content, content_type='text/html')
+            except Exception as e:
+                logger.error(f"Error rendering quotation HTML: {str(e)}", exc_info=True)
+                return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
         try:
             from .utils.pdf_generator import generate_quotation_pdf
             pdf_bytes = generate_quotation_pdf(quotation, version)
@@ -323,4 +333,25 @@ class QuotationViewSet(viewsets.ModelViewSet):
             return response
         except Exception as e:
             logger.error(f"Error generating PDF: {str(e)}", exc_info=True)
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['get'], url_path='html')
+    def html(self, request, pk=None):
+        """Render standalone HTML quotation page for in-tab viewing"""
+        quotation = self.get_object()
+        version_id = request.query_params.get('version_id')
+        if version_id:
+            version = get_object_or_404(QuotationVersion, id=version_id, quotation=quotation)
+        else:
+            version = quotation.versions.filter(is_active=True).first() or quotation.versions.first()
+
+        if not version:
+            return Response({"error": "No version found for this quotation"}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            from .utils.pdf_generator import render_quotation_html
+            html_content = render_quotation_html(quotation, version)
+            return HttpResponse(html_content, content_type='text/html')
+        except Exception as e:
+            logger.error(f"Error rendering quotation HTML: {str(e)}", exc_info=True)
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
