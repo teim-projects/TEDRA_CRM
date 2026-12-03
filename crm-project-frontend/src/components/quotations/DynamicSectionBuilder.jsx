@@ -17,6 +17,97 @@ import {
   MoreVertical,
 } from "lucide-react";
 
+// Global compulsory technical blocks included in every quotation and standard template
+export const COMPULSORY_TECHNICAL_BLOCKS = [
+  {
+    id: 103,
+    type: "bullets",
+    listStyle: "number",
+    title: "CONTROL SYSTEMS - Main Control Panel & Operating Panel",
+    bullets: [
+      {
+        text: "**Main Control Panel:** Comprises of Inverter & PLC. Uses a computerized system controlling lateral & vertical movements, positioning of cars, automatic recall of pallets, and self-diagnostic error messages.",
+        subPoints: [
+          "Over / under voltage protection",
+          "Over current protection and overload protection",
+          "Error detection",
+        ],
+      },
+      {
+        text: "**Operating Panel:** Located outside the parking system. Comprises ten-key recall buttons / touch screen, key switch for supply on-off control, and emergency stop switch.",
+        subPoints: [],
+      },
+    ],
+  },
+  {
+    id: 104,
+    type: "bullets",
+    listStyle: "number",
+    title: "SAFETY DEVICES:",
+    intro: "The system is provided with the safety devices mentioned below",
+    bullets: [
+      "**Photo Sensor** - Mounted on front structural pillars; detects incomplete entry or obstruction and sounds warning buzzer.",
+      "**Over-travel Limit Switches** - Fitted on top and bottom levels to prevent over-travel of lift in vertical movement.",
+      "**Emergency Stop switch** - Installed inside operating panel to cut off power to main motor in emergency.",
+      "**Parking guidance lamp** - Mounted in entrance room to guide parking on the pallet in the right position.",
+      "**Impact softening device** - Mounted in the pit to take care of free fall of car lift impact.",
+    ],
+  },
+  {
+    id: 105,
+    type: "bullets",
+    listStyle: "bullet",
+    title: "MAINTENANCE COST",
+    bullets: [
+      "Due to rigid design, the life of the equipment is conservatively expected to be at least 20 years.",
+      "Noise pollution level depends on location and structure and is below 85 db.",
+      "Self-diagnostic features in the computerised control panel make fault location easy and minimize downtime.",
+      "One year warranty / Free Maintenance; thereafter Annual Maintenance Contract (AMC) shall be entered into.",
+    ],
+  },
+];
+
+const COMPULSORY_BLOCK_KEYS = ["control systems", "safety devices", "maintenance cost"];
+
+export const ensureCompulsoryTechnicalSections = (sections = []) => {
+  const safeSections = Array.isArray(sections) ? sections : [];
+  const existingTitles = safeSections
+    .flatMap((sec) => (Array.isArray(sec?.blocks) ? sec.blocks : []))
+    .map((blk) => String(blk?.title || "").trim().toLowerCase());
+
+  const missingBlocks = COMPULSORY_TECHNICAL_BLOCKS.filter((compBlk, idx) => {
+    const key = COMPULSORY_BLOCK_KEYS[idx];
+    return !existingTitles.some((t) => t.startsWith(key));
+  }).map((blk, idx) => ({
+    ...JSON.parse(JSON.stringify(blk)),
+    id: Date.now() + idx + 1,
+  }));
+
+  if (missingBlocks.length === 0) {
+    return safeSections;
+  }
+
+  if (safeSections.length === 0) {
+    return [
+      {
+        id: Date.now(),
+        title: "TECHNICAL DETAILS & SYSTEM SPECIFICATIONS",
+        description: "",
+        blocks: missingBlocks,
+      },
+    ];
+  }
+
+  return safeSections.map((sec, idx) =>
+    idx === 0
+      ? {
+          ...sec,
+          blocks: [...(Array.isArray(sec?.blocks) ? sec.blocks : []), ...missingBlocks],
+        }
+      : sec
+  );
+};
+
 // Standard TEDRA Proposal Template pre-configured with Technical Details & System Specifications
 export const STANDARD_DS_AQUA_PROPOSAL_SECTIONS = [
   {
@@ -101,52 +192,7 @@ export const STANDARD_DS_AQUA_PROPOSAL_SECTIONS = [
         type: "note",
         content: "NOTE: The above specifications are indicative and subject to change.",
       },
-      {
-        id: 103,
-        type: "bullets",
-        listStyle: "number",
-        title: "CONTROL SYSTEMS - Main Control Panel & Operating Panel",
-        bullets: [
-          {
-            text: "**Main Control Panel:** Comprises of Inverter & PLC. Uses a computerized system controlling lateral & vertical movements, positioning of cars, automatic recall of pallets, and self-diagnostic error messages.",
-            subPoints: [
-              "Over / under voltage protection",
-              "Over current protection and overload protection",
-              "Error detection",
-            ],
-          },
-          {
-            text: "**Operating Panel:** Located outside the parking system. Comprises ten-key recall buttons / touch screen, key switch for supply on-off control, and emergency stop switch.",
-            subPoints: [],
-          },
-        ],
-      },
-      {
-        id: 104,
-        type: "bullets",
-        listStyle: "number",
-        title: "SAFETY DEVICES:",
-        intro: "The system is provided with the safety devices mentioned below",
-        bullets: [
-          "**Photo Sensor** - Mounted on front structural pillars; detects incomplete entry or obstruction and sounds warning buzzer.",
-          "**Over-travel Limit Switches** - Fitted on top and bottom levels to prevent over-travel of lift in vertical movement.",
-          "**Emergency Stop switch** - Installed inside operating panel to cut off power to main motor in emergency.",
-          "**Parking guidance lamp** - Mounted in entrance room to guide parking on the pallet in the right position.",
-          "**Impact softening device** - Mounted in the pit to take care of free fall of car lift impact.",
-        ],
-      },
-      {
-        id: 105,
-        type: "bullets",
-        listStyle: "bullet",
-        title: "MAINTENANCE COST",
-        bullets: [
-          "Due to rigid design, the life of the equipment is conservatively expected to be at least 20 years.",
-          "Noise pollution level depends on location and structure and is below 85 db.",
-          "Self-diagnostic features in the computerised control panel make fault location easy and minimize downtime.",
-          "One year warranty / Free Maintenance; thereafter Annual Maintenance Contract (AMC) shall be entered into.",
-        ],
-      },
+      ...JSON.parse(JSON.stringify(COMPULSORY_TECHNICAL_BLOCKS)),
     ],
   },
 ];

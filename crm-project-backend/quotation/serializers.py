@@ -120,7 +120,7 @@ def filter_active_terms(raw_terms):
                 'category_name': matched_obj.category.name if matched_obj.category else term.get('category_name', ''),
                 'name': matched_obj.name,
                 'description': matched_obj.description if matched_obj.description else term.get('description', ''),
-                'table_data': matched_obj.table_data,
+                'table_data': getattr(matched_obj, 'table_data', None),
             })
     return valid_terms
 

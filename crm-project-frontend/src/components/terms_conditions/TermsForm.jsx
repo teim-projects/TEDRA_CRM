@@ -495,10 +495,13 @@ export default function TermsForm() {
                   name="description"
                   value={formData.description}
                   onChange={handleChange}
-                  rows={3}
+                  rows={4}
                   placeholder="Detailed description of the term..."
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                 />
+                <p className="text-[11px] text-sky-700 bg-sky-50/80 border border-sky-200/80 rounded-md px-2.5 py-1 mt-1">
+                  <strong>Tip:</strong> Use <code className="bg-white px-1 rounded border border-sky-200 font-bold">[h] text</code> for heading, <code className="bg-white px-1 rounded border border-sky-200 font-bold">**bold**</code> for bold, <code className="bg-white px-1 rounded border border-sky-200 font-bold">[br]</code> for line break, <code className="bg-white px-1 rounded border border-sky-200 font-bold">[bullet]</code> or <code className="bg-white px-1 rounded border border-sky-200 font-bold">- </code> at line start for bullets, and <code className="bg-white px-1 rounded border border-sky-200 font-bold">[tick]</code> for &#10003;.
+                </p>
               </div>
 
               {formData.table_data && (

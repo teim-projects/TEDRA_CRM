@@ -161,7 +161,7 @@ def _build_quotation_pdf_context(quotation, version):
                 'category_name': dt.category.name if dt.category else '',
                 'name': dt.name,
                 'description': dt.description,
-                'table_data': dt.table_data,
+                'table_data': getattr(dt, 'table_data', None),
             }
             for dt in default_terms
         ]
@@ -190,23 +190,63 @@ def _build_quotation_pdf_context(quotation, version):
             display_name = master_obj.name
             term_desc = master_obj.description if master_obj.description else (term.get('description') or '')
             category_name = master_obj.category.name if master_obj.category else term.get('category_name', '')
+            category_description = (master_obj.category.description or '').strip() if master_obj.category else ''
             raw_table = getattr(master_obj, 'table_data', None) or term.get('table_data')
         else:
             display_name = term_name
             term_desc = term.get('description') or ''
             category_name = term.get('category_name', '')
+            category_description = ''
             raw_table = term.get('table_data')
+
+        from django.utils.html import escape as _t_escape
+
+        def _fmt_term_inline(v):
+            s = str(_t_escape(str(v or '')))
+            s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
+            s = re.sub(r'\[br\]', '<br />', s, flags=re.IGNORECASE)
+            s = re.sub(r'\[(tick|check)\]', '&#10003;', s, flags=re.IGNORECASE)
+            return s
+
+        def _fmt_term_cell(v):
+            return _fmt_term_inline(v).replace('\r\n', '<br />').replace('\n', '<br />')
+
+        def _fmt_term_description(desc_text):
+            if not desc_text:
+                return ""
+            lines = desc_text.splitlines()
+            html_parts = []
+            in_ul = False
+            for raw_line in lines:
+                stripped = raw_line.strip()
+                if not stripped:
+                    if in_ul:
+                        html_parts.append('</ul>')
+                        in_ul = False
+                    continue
+                heading_match = re.match(r'^(?:\[h\]|#\s+)\s*(.+)$', stripped, flags=re.IGNORECASE)
+                bullet_match = re.match(r'^(?:\[bullet\]|\[b\]|[-*•]\s+)\s*(.+)$', stripped, flags=re.IGNORECASE)
+                if heading_match:
+                    if in_ul:
+                        html_parts.append('</ul>')
+                        in_ul = False
+                    html_parts.append(f'<div style="font-weight: 700; color: #111827; font-size: 11.5px; margin: 10px 0 4px 0;">{_fmt_term_inline(heading_match.group(1))}</div>')
+                elif bullet_match:
+                    if not in_ul:
+                        html_parts.append('<ul style="margin: 4px 0 8px 0; padding-left: 20px;">')
+                        in_ul = True
+                    html_parts.append(f'<li>{_fmt_term_inline(bullet_match.group(1))}</li>')
+                else:
+                    if in_ul:
+                        html_parts.append('</ul>')
+                        in_ul = False
+                    html_parts.append(f'<p style="margin: 0 0 6px 0;">{_fmt_term_inline(stripped)}</p>')
+            if in_ul:
+                html_parts.append('</ul>')
+            return ''.join(html_parts)
 
         formatted_table = None
         if isinstance(raw_table, dict) and raw_table.get('headers'):
-            from django.utils.html import escape as _t_escape
-            def _fmt_term_cell(v):
-                s = str(_t_escape(str(v or '')))
-                s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
-                s = re.sub(r'\[br\]', '<br />', s, flags=re.IGNORECASE)
-                s = re.sub(r'\[(tick|check)\]', '&#10003;', s, flags=re.IGNORECASE)
-                return s.replace('\r\n', '<br />').replace('\n', '<br />')
-
             formatted_rows = []
             for row in (raw_table.get('rows') or []):
                 f_row = []
@@ -239,10 +279,21 @@ def _build_quotation_pdf_context(quotation, version):
             'id': term.get('id'),
             'name': display_name,
             'category_name': category_name,
+            'category_description': category_description,
             'description': term_desc,
+            'description_html': _fmt_term_description(term_desc),
             'bullets': bullets,
             'table_data': formatted_table,
         })
+
+    pre_bank_terms = []
+    post_bank_terms = []
+    for ft in formatted_terms:
+        combined_label = f"{ft.get('category_name', '')} {ft.get('name', '')}".lower()
+        if any(k in combined_label for k in ('payment', 'validity', 'offer', 'price')):
+            pre_bank_terms.append(ft)
+        else:
+            post_bank_terms.append(ft)
 
     # Lead Fallbacks for Client Information
     lead = quotation.lead
@@ -595,6 +646,8 @@ def _build_quotation_pdf_context(quotation, version):
         'thank_you_lines': thank_you_lines,
         'quotation_items': formatted_items,
         'terms_list': formatted_terms,
+        'pre_bank_terms': pre_bank_terms,
+        'post_bank_terms': post_bank_terms,
         'gst_type': gst_type,
         'subtotal': subtotal,
         'gst_amount': gst_amount,

@@ -5,7 +5,7 @@ import Select from "react-select";
 import { State, City } from "country-state-city";
 import { RxCross2 } from "react-icons/rx";
 import { MdDelete, MdArrowForward, MdArrowBack, MdCheckCircle, MdExpandMore, MdChevronRight, MdContentCopy } from "react-icons/md";
-import DynamicSectionBuilder from "./DynamicSectionBuilder";
+import DynamicSectionBuilder, { ensureCompulsoryTechnicalSections } from "./DynamicSectionBuilder";
 
 const BASE_API = import.meta.env.VITE_BASE_API_URL;
 
@@ -125,7 +125,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [versionName, setVersionName] = useState("");
-  const [customSections, setCustomSections] = useState([]);
+  const [customSections, setCustomSections] = useState(() => (id ? [] : ensureCompulsoryTechnicalSections([])));
 
   const states = useMemo(() => State.getStatesOfCountry("IN"), []);
 
@@ -1115,7 +1115,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
       ship_to_state: isSameParty ? formData.state : (formData.ship_to_state || formData.state || ""),
       ship_to_pincode: formData.ship_to_pincode || "",
       ship_to_gst_number: isSameParty ? formData.gst_number : (formData.ship_to_gst_number || formData.gst_number || ""),
-      custom_sections: customSections || [],
+      custom_sections: ensureCompulsoryTechnicalSections(customSections || []),
       terms_and_conditions: selectedTerms,
       items: items.map((item) => ({
         product_id: item.product_id || null,
@@ -2409,19 +2409,24 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                                             )}
                                           </label>
                                           {selected ? (
-                                            <textarea
-                                              rows={2}
-                                              value={selectedItem?.description ?? term.description}
-                                              onChange={(e) =>
-                                                updateTermDescription(
-                                                  term.id,
-                                                  cat.name,
-                                                  term.name,
-                                                  e.target.value
-                                                )
-                                              }
-                                              className="w-full min-w-0 text-xs p-2 border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-slate-50/50"
-                                            />
+                                            <div className="space-y-1">
+                                              <textarea
+                                                rows={2}
+                                                value={selectedItem?.description ?? term.description}
+                                                onChange={(e) =>
+                                                  updateTermDescription(
+                                                    term.id,
+                                                    cat.name,
+                                                    term.name,
+                                                    e.target.value
+                                                  )
+                                                }
+                                                className="w-full min-w-0 text-xs p-2 border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-slate-50/50"
+                                              />
+                                              <p className="text-[10px] text-slate-400">
+                                                Tip: <code>[h] text</code> heading, <code>**bold**</code>, <code>[br]</code> line break, <code>[bullet]</code> or <code>- </code> at line start for bullets, <code>[tick]</code> for &#10003;.
+                                              </p>
+                                            </div>
                                           ) : (
                                             <p className="text-xs text-slate-500 leading-relaxed break-words">
                                               {term.description}
