@@ -47,8 +47,7 @@ class TermsConditions(models.Model):
         related_name='terms'
     )
     name = models.CharField(max_length=255)
-    description = models.TextField(blank=True, default="")
-    table_data = models.JSONField(blank=True, null=True)
+    description = models.TextField()
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     sort_order = models.IntegerField(default=0)

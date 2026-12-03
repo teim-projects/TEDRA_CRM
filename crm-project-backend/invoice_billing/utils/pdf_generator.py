@@ -66,27 +66,55 @@ def build_invoice_pdf_context(invoice):
         items_list.append({
             'item_name': getattr(it, 'item_name', ''),
             'description': getattr(it, 'description', '') if hasattr(it, 'description') else '',
-            'hsn_sac': getattr(it, 'hsn_sac', '8421') or '8421',
+            'hsn_sac': getattr(it, 'hsn_sac', '998718') or '998718',
             'quantity': qty,
-            'unit': getattr(it, 'unit', 'Nos') or 'Nos',
+            'unit': getattr(it, 'unit', 'Number') or 'Number',
             'price_per_unit': rate,
             'discount_amount': disc,
             'discount_percent': disc_pct,
+            'taxable_amount': taxable,
             'gst_percent': gst_pct,
             'gst_amount': gst_amt,
             'total_amount': line_total,
         })
 
     # Normalized fields for templates
-    bank_name = getattr(invoice, 'bank_name', None) or 'Icici Bank Limited, S. P. Pune'
-    bank_account_no = getattr(invoice, 'bank_account_no', None) or '645105006800'
-    bank_ifsc = getattr(invoice, 'bank_ifsc', None) or getattr(invoice, 'bank_ifsc_code', None) or 'ICIC0006451'
-    account_holder = getattr(invoice, 'account_holder_name', None) or getattr(invoice, 'bank_account_holder', None) or 'D S WATER TECH PVT LTD'
+    billing_detail = getattr(invoice, 'billing_detail', None)
+    raw_bank_name = getattr(invoice, 'bank_name', None) or ''
+    raw_acc_no = getattr(invoice, 'bank_account_no', None) or ''
+    raw_ifsc = getattr(invoice, 'bank_ifsc', None) or getattr(invoice, 'bank_ifsc_code', None) or ''
+    raw_holder = getattr(invoice, 'account_holder_name', None) or getattr(invoice, 'bank_account_holder', None) or ''
+
+    bank_name = (getattr(billing_detail, 'bank_name', None) or raw_bank_name or 'ICICI BANK LTD.')
+    if 'Icici Bank Limited, S. P. Pune' in bank_name:
+        bank_name = 'ICICI BANK LTD.'
+    bank_account_no = (getattr(billing_detail, 'account_number', None) or raw_acc_no or '050851000012')
+    if bank_account_no == '645105006800':
+        bank_account_no = '050851000012'
+    bank_ifsc = (getattr(billing_detail, 'ifsc_code', None) or raw_ifsc or 'ICIC0000508')
+    if bank_ifsc == 'ICIC0006451':
+        bank_ifsc = 'ICIC0000508'
+    bank_branch = getattr(billing_detail, 'branch_name', None) or 'Chakan Branch Pune'
+    company_pan = getattr(billing_detail, 'pan_number', None) or 'AADCT1937D'
+    account_holder = (getattr(billing_detail, 'account_holder_name', None) or raw_holder or 'Tedra Automotive Solutions Private Limited')
+    if 'D S WATER TECH' in account_holder.upper():
+        account_holder = 'Tedra Automotive Solutions Private Limited'
+
     sub_total = getattr(invoice, 'sub_total', None) or getattr(invoice, 'subtotal', Decimal('0.00'))
-    terms_conditions = getattr(invoice, 'terms_conditions', None) or getattr(invoice, 'terms_and_conditions', None) or 'Thank you for doing business with us.'
+    terms_conditions = getattr(invoice, 'terms_conditions', None) or getattr(invoice, 'terms_and_conditions', None) or ''
+
+    cgst_amt = Decimal(str(getattr(invoice, 'cgst_amount', 0) or 0))
+    sgst_amt = Decimal(str(getattr(invoice, 'sgst_amount', 0) or 0))
+    igst_amt = Decimal(str(getattr(invoice, 'igst_amount', 0) or 0))
+    invoice_tax_total = cgst_amt + sgst_amt + igst_amt
+    if invoice_tax_total == 0:
+        invoice_tax_total = total_gst
+
+    first_gst_rate = items_list[0]['gst_percent'] if items_list else Decimal('18.00')
+    half_gst_rate = (first_gst_rate / Decimal('2')) if first_gst_rate else Decimal('9.00')
 
     # Amount in words
-    amount_in_words = amount_to_indian_words(invoice.grand_total)
+    amount_in_words = getattr(invoice, 'amount_in_words', '') or amount_to_indian_words(invoice.grand_total)
 
     # Payment Mode display
     payment_mode_raw = getattr(invoice, 'payment_mode', None) or 'ICICI BANK'
@@ -96,9 +124,11 @@ def build_invoice_pdf_context(invoice):
     else:
         payment_mode_display = payment_mode_raw
 
-    # Logo base64
+    # Logo base64 (TEDRA first)
     logo_base64 = ""
     candidate_logo_paths = [
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'TEDRA_LOGO.jpeg'),
+        os.path.join(settings.BASE_DIR, 'static', 'images', 'tedra_logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'ds_aqua_logo.png'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'ds_aqua_logo.jpg'),
         os.path.join(settings.BASE_DIR, 'static', 'images', 'dummy-logo.png'),
@@ -158,15 +188,23 @@ def build_invoice_pdf_context(invoice):
         'bank_name': bank_name,
         'bank_account_no': bank_account_no,
         'bank_ifsc': bank_ifsc,
+        'bank_branch': bank_branch,
+        'company_pan': company_pan,
         'account_holder': account_holder,
+        'billing_detail': billing_detail,
         'sub_total': sub_total,
+        'invoice_tax_total': invoice_tax_total,
+        'half_gst_rate': half_gst_rate,
+        'first_gst_rate': first_gst_rate,
         'terms_conditions': terms_conditions,
+        'is_html_preview': False,
     }
 
 
 def render_invoice_html(invoice):
     """Render HTML string for invoice.html"""
     context = build_invoice_pdf_context(invoice)
+    context['is_html_preview'] = True
     return render_to_string('pdf/invoice.html', context)
 
 

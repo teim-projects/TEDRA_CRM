@@ -1,14 +1,15 @@
 {% load static %}
+{% load humanize %}
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="utf-8" />
-    <title>Tax Invoice #{{ invoice.invoice_number }} - {{ invoice.company_name }}</title>
+    <title>Tax Invoice {{ invoice.invoice_number }} - Tedra Automotive Solutions Private Limited</title>
     <style>
         @page {
             size: A4 portrait;
-            margin: 6mm 8mm 6mm 8mm;
+            margin: 8mm;
         }
 
         * {
@@ -18,670 +19,625 @@
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            font-size: 10px;
-            line-height: 1.35;
-            color: #1e293b;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 9.5px;
+            line-height: 1.32;
+            color: #0f172a;
             background-color: #ffffff;
             margin: 0;
             padding: 0;
         }
 
-        .invoice-wrapper {
-            width: 100%;
-            max-width: 800px;
+        {% if is_html_preview %}
+        body {
+            background-color: #f1f5f9;
+            padding: 20px 12px 40px 12px;
+        }
+
+        .preview-toolbar {
+            max-width: 210mm;
+            margin: 0 auto 12px auto;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .preview-btn {
+            background-color: #1e4e8c;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 7px 14px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .preview-btn:hover {
+            background-color: #163b6b;
+        }
+
+        .invoice-page {
+            max-width: 210mm;
             margin: 0 auto;
             background: #ffffff;
+            padding: 10mm;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.14);
         }
 
-        /* HEADER */
-        .top-bar-table {
+        @media print {
+            body {
+                background-color: #ffffff;
+                padding: 0;
+            }
+
+            .preview-toolbar {
+                display: none !important;
+            }
+
+            .invoice-page {
+                max-width: 100%;
+                padding: 0;
+                box-shadow: none;
+            }
+        }
+        {% else %}
+        .invoice-page {
+            width: 100%;
+            background: #ffffff;
+        }
+        {% endif %}
+
+        .inv-box {
+            width: 100%;
+            border: 1.2px solid #111827;
+            border-collapse: collapse;
+        }
+
+        table.grid {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 2px;
         }
 
-        .tax-invoice-pill {
-            background-color: #24638f;
-            color: #ffffff;
-            font-weight: 800;
-            font-size: 13px;
-            text-transform: uppercase;
-            padding: 5px 18px;
-            letter-spacing: 0.8px;
-            display: inline-block;
-            border-radius: 0 4px 4px 0;
-        }
-
-        .recipient-text {
-            font-size: 9px;
-            font-weight: 600;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            text-align: right;
-            padding-bottom: 3px;
-        }
-
-        .logo-img {
-            max-height: 48px;
-            width: auto;
-            object-fit: contain;
-        }
-
-        /* COMPANY BLOCK */
-        .company-header-title {
-            color: #24638f;
-            font-size: 15px;
-            font-weight: 800;
-            letter-spacing: 0.3px;
-            margin: 2px 0 4px 0;
-            text-transform: uppercase;
-        }
-
-        .company-info-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 9.5px;
-            color: #334155;
-            margin-bottom: 6px;
-            padding-bottom: 6px;
-            border-bottom: 1.5px solid #24638f;
-        }
-
-        .company-info-table td {
+        table.grid td,
+        table.grid th {
+            border: 1px solid #111827;
+            padding: 3px 5px;
             vertical-align: top;
+        }
+
+        .no-top-border {
+            border-top: none !important;
+        }
+
+        .header-company {
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 16px;
+            font-weight: 600;
+            color: #2b5c8f;
+            margin: 2px 0;
+        }
+
+        .header-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #111827;
+        }
+
+        .header-iso {
+            font-size: 8px;
+            font-weight: 700;
+            color: #111827;
+            letter-spacing: 0.3px;
+        }
+
+        .meta-tbl {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .meta-tbl td {
+            border: 1px solid #111827;
             padding: 2px 4px;
+            font-size: 8.5px;
+            vertical-align: middle;
         }
 
-        .info-label {
+        .meta-lbl {
             font-weight: 700;
-            color: #1e293b;
+            width: 24%;
+            background-color: #ffffff;
         }
 
-        /* METADATA GRID (3-COLUMNS) */
-        .meta-box-table {
-            width: 100%;
-            border-collapse: collapse;
-            border: 1px solid #94a3b8;
-            font-size: 9.5px;
-            margin-bottom: 6px;
+        .meta-val {
+            width: 26%;
+            font-weight: 500;
         }
 
-        .meta-box-table td {
-            border: 1px solid #94a3b8;
-            vertical-align: top;
-            padding: 5px 8px;
-        }
-
-        .meta-box-table .col-meta {
-            width: 32%;
-        }
-
-        .meta-box-table .col-bill {
-            width: 38%;
-        }
-
-        .meta-box-table .col-ship {
-            width: 30%;
-        }
-
-        .meta-field-row {
-            display: table;
-            width: 100%;
-            margin-bottom: 2.5px;
-        }
-
-        .meta-field-label {
-            display: table-cell;
-            color: #475569;
-            font-weight: 600;
-            width: 48%;
-        }
-
-        .meta-field-value {
-            display: table-cell;
-            color: #0f172a;
-            font-weight: 700;
-            text-align: right;
-        }
-
-        .box-title {
-            color: #24638f;
-            font-weight: 800;
-            font-size: 11px;
-            text-transform: uppercase;
-            margin-bottom: 3px;
-            letter-spacing: 0.3px;
-        }
-
-        .party-name {
-            font-size: 10.5px;
-            font-weight: 800;
-            color: #0f172a;
-            margin-bottom: 2px;
-        }
-
-        .party-addr {
-            font-size: 9px;
-            color: #334155;
-            line-height: 1.35;
-            margin-bottom: 3px;
-        }
-
-        /* ITEMS TABLE */
-        .items-table {
-            width: 100%;
-            border-collapse: collapse;
-            border: 1px solid #94a3b8;
-            font-size: 9.5px;
-            margin-bottom: 0px;
-        }
-
-        .items-table th {
-            background-color: #24638f !important;
-            color: #ffffff !important;
-            font-weight: 700;
-            padding: 5px 6px;
-            border: 1px solid #33719c;
-            text-align: left;
-        }
-
-        .items-table td {
-            border: 1px solid #cbd5e1;
-            padding: 5px 6px;
-            vertical-align: top;
-            color: #0f172a;
-        }
-
-        .items-table .text-center {
-            text-align: center;
-        }
-
-        .items-table .text-right {
-            text-align: right;
-        }
-
-        .items-table tfoot tr.total-row td {
-            background-color: #487e9e !important;
-            color: #ffffff !important;
-            font-weight: 800;
-            border-color: #487e9e;
-            padding: 5px 6px;
-        }
-
-        /* BOTTOM SECTION (SPLIT) */
-        .bottom-split-table {
-            width: 100%;
-            border-collapse: collapse;
-            border: 1px solid #94a3b8;
-            border-top: none;
-            margin-bottom: 8px;
-        }
-
-        .bottom-split-table td {
-            vertical-align: top;
-            padding: 0;
-        }
-
-        .left-notes-pane {
-            width: 58%;
-            border-right: 1px solid #94a3b8;
-            padding: 6px 10px;
-            font-size: 9.5px;
-        }
-
-        .right-totals-pane {
-            width: 42%;
-        }
-
-        .right-totals-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 9.5px;
-        }
-
-        .right-totals-table td {
-            padding: 3.5px 8px;
-            border-bottom: 1px solid #e2e8f0;
-            border-left: 1px solid #e2e8f0;
-            color: #334155;
-        }
-
-        .right-totals-table .val-col {
-            text-align: right;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .grand-total-row td {
-            background-color: #487e9e !important;
-            color: #ffffff !important;
-            font-weight: 800 !important;
-            font-size: 11px !important;
-            padding: 5px 8px !important;
-        }
-
-        .grand-total-row .val-col {
-            color: #ffffff !important;
-        }
-
-        /* SCISSOR LINE */
-        .scissor-divider {
-            text-align: center;
-            margin: 8px 0 8px 0;
-            color: #94a3b8;
-            font-family: monospace;
-            font-size: 10.5px;
-            letter-spacing: 1px;
+        .items-area {
             position: relative;
+            border-left: 1.2px solid #111827;
+            border-right: 1.2px solid #111827;
+            border-bottom: 1.2px solid #111827;
+            min-height: 250px;
         }
 
-        .scissor-divider::before {
-            content: "";
+        .watermark {
             position: absolute;
-            left: 0;
-            top: 50%;
+            top: 52%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-32deg);
+            font-size: 64px;
+            font-weight: 800;
+            letter-spacing: 10px;
+            color: rgba(100, 116, 139, 0.14);
+            pointer-events: none;
+            user-select: none;
+            z-index: 0;
+            white-space: nowrap;
+        }
+
+        table.items-tbl {
             width: 100%;
-            border-top: 1px dashed #94a3b8;
+            border-collapse: collapse;
+            position: relative;
             z-index: 1;
         }
 
-        .scissor-text {
-            background: #ffffff;
-            padding: 0 10px;
-            position: relative;
-            z-index: 2;
+        table.items-tbl th {
+            border-bottom: 1.2px solid #111827;
+            border-right: 1px solid #111827;
+            padding: 5px 4px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 9px;
+            background-color: #ffffff;
         }
 
-        /* ACKNOWLEDGEMENT */
-        .ack-box {
-            border: 1px solid #94a3b8;
-            border-radius: 4px;
-            padding: 6px 10px;
-            font-size: 9.5px;
+        table.items-tbl th:last-child {
+            border-right: none;
         }
 
-        .ack-header-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 5px;
-            padding-bottom: 4px;
-            border-bottom: 1px solid #cbd5e1;
-        }
-
-        .ack-pill {
-            background-color: #24638f;
-            color: #ffffff;
-            font-weight: 800;
-            font-size: 11px;
-            text-transform: uppercase;
-            padding: 3px 12px;
-            border-radius: 2px;
-            display: inline-block;
-        }
-
-        .ack-body-table {
-            width: 100%;
-            border-collapse: collapse;
+        table.items-tbl td {
+            border-right: 1px solid #111827;
+            border-bottom: 1px solid #111827;
+            padding: 5px 5px;
+            vertical-align: top;
             font-size: 9px;
         }
 
-        .ack-body-table td {
-            vertical-align: top;
-            padding: 2px 4px;
+        table.items-tbl td:last-child {
+            border-right: none;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .bold {
+            font-weight: 700;
+        }
+
+        .tax-tbl,
+        .totals-tbl,
+        .bank-tbl {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .tax-tbl th,
+        .tax-tbl td {
+            border: 1px solid #111827;
+            padding: 2.5px 5px;
+            font-size: 8.8px;
+        }
+
+        .totals-tbl td {
+            border: 1px solid #111827;
+            padding: 2.5px 5px;
+            font-size: 8.8px;
+        }
+
+        .bank-tbl td {
+            border: 1px solid #111827;
+            padding: 3px 6px;
+            font-size: 8.8px;
+        }
+
+        .footer-bar {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1.2px solid #111827;
+            border-top: none;
+            font-size: 8.5px;
+        }
+
+        .footer-bar td {
+            padding: 3px 6px;
         }
     </style>
 </head>
 
 <body>
+    {% if is_html_preview %}
+    <div class="preview-toolbar">
+        <button class="preview-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    {% endif %}
 
-    <div class="invoice-wrapper">
-        <!-- TOP HEADER -->
-        <table class="top-bar-table">
+    <div class="invoice-page">
+        <!-- HEADER + IRN + METADATA + RECEIVER -->
+        <table class="grid" style="border: 1.2px solid #111827;">
+            <!-- Top Title Header -->
             <tr>
-                <td style="vertical-align: middle;">
-                    <div class="tax-invoice-pill">TAX INVOICE</div>
-                </td>
-                <td style="text-align: right; vertical-align: top;">
-                    <div class="recipient-text">ORIGINAL FOR RECIPIENT</div>
-                    {% if logo_base64 %}
-                    <img src="{{ logo_base64 }}" alt="DS AQUA Logo" class="logo-img" />
-                    {% else %}
-                    <div style="font-weight: 800; color: #24638f; font-size: 14px;">DS AQUA</div>
-                    {% endif %}
+                <td colspan="2" style="padding: 6px 8px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <tr>
+                            <td style="width: 22%; border: none; padding: 0; vertical-align: middle;">
+                                {% if logo_base64 %}
+                                <img src="{{ logo_base64 }}" style="max-height: 50px; width: auto; object-fit: contain;" alt="TEDRA Logo" />
+                                {% endif %}
+                            </td>
+                            <td style="width: 56%; border: none; padding: 0; text-align: center; vertical-align: middle;">
+                                <div class="header-title">Tax Invoice</div>
+                                <div class="header-company">Tedra Automotive Solutions Private Limited</div>
+                                <div class="header-iso">AN ISO 9001-2015 CERTIFIED COMPANY</div>
+                            </td>
+                            <td style="width: 22%; border: none; padding: 0; text-align: right; vertical-align: top; font-size: 8px; line-height: 1.35;">
+                                <div class="bold" style="font-size: 8.5px;">ORIGINAL FOR BUYER</div>
+                                <div>Format No:</div>
+                                <div>Revision No:</div>
+                                <div>Revision Date:</div>
+                            </td>
+                        </tr>
+                    </table>
                 </td>
             </tr>
-        </table>
 
-        <!-- COMPANY HEADER -->
-        <div class="company-header-title">
-            {{ invoice.company_name|default:"D S WATER TECH PVT LTD" }}
-        </div>
-
-        <table class="company-info-table">
+            <!-- IRN / Ack Row -->
             <tr>
-                <td style="width: 44%;">
-                    <span class="info-label">Address:</span><br />
-                    {{ invoice.company_address|default:"GROUND FLOOR BELHEKAR COMPLEX SR. NO. 156/5A, OFFICE NO. 1
-                    MANJARI BUDRUK Pune" }}
-                </td>
-                <td style="width: 28%;">
-                    <div><span class="info-label">Phone:</span> {{ invoice.company_phone|default:"+919881653030" }}
-                    </div>
-                    <div style="margin-top: 2px;"><span class="info-label">Email:</span> {{
-                        invoice.company_email|default:"dswatertech1@gmail.com" }}</div>
-                </td>
-                <td style="width: 28%;">
-                    <div><span class="info-label">GSTIN:</span> <strong>{{
-                            invoice.company_gstin|default:"27AALCD8065C1ZJ" }}</strong></div>
-                    <div style="margin-top: 2px;"><span class="info-label">State:</span> {{
-                        invoice.company_state|default:"27-Maharashtra" }}</div>
+                <td colspan="2" style="padding: 0;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <tr>
+                            <td style="width: 12%; border: none; border-right: 1px solid #111827; border-bottom: 1px solid #111827; padding: 4px 5px; font-weight: 700;">IRN No.</td>
+                            <td style="width: 63%; border: none; border-right: 1px solid #111827; border-bottom: 1px solid #111827; padding: 4px 5px;" colspan="3"></td>
+                            <td style="width: 25%; border: none; border-bottom: 1px solid #111827; padding: 4px 5px;" rowspan="2"></td>
+                        </tr>
+                        <tr>
+                            <td style="border: none; border-right: 1px solid #111827; padding: 4px 5px; font-weight: 700;">Ack No.</td>
+                            <td style="width: 38%; border: none; border-right: 1px solid #111827; padding: 4px 5px;"></td>
+                            <td style="width: 12%; border: none; border-right: 1px solid #111827; padding: 4px 5px; font-weight: 700;">Ack Date :</td>
+                            <td style="width: 13%; border: none; border-right: 1px solid #111827; padding: 4px 5px;"></td>
+                        </tr>
+                    </table>
                 </td>
             </tr>
-        </table>
 
-        <!-- 3-COLUMN METADATA GRID -->
-        <table class="meta-box-table">
+            <!-- Supplier Details (Left) & Invoice Metadata (Right) -->
             <tr>
-                <!-- Col 1: Invoice Meta -->
-                <td class="col-meta">
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">Invoice No.:</span>
-                        <span class="meta-field-value">{{ invoice.invoice_number }}</span>
+                <td style="width: 50%; padding: 5px 6px; font-size: 8.8px; line-height: 1.38;">
+                    <div class="bold" style="font-size: 9.5px; margin-bottom: 2px;">
+                        Tedra Automotive Solutions Private Limited
                     </div>
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">Date:</span>
-                        <span class="meta-field-value">{{ invoice.invoice_date|date:"d-m-Y"|default:invoice.invoice_date
-                            }}</span>
-                    </div>
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">Time:</span>
-                        <span class="meta-field-value">{{ invoice.invoice_time|default:"11:04 AM" }}</span>
-                    </div>
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">Place of Supply:</span>
-                        <span class="meta-field-value">{{ invoice.place_of_supply|default:"27-Maharashtra" }}</span>
-                    </div>
-                    {% if invoice.po_date %}
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">PO date:</span>
-                        <span class="meta-field-value">{{ invoice.po_date|date:"d-m-Y"|default:invoice.po_date }}</span>
-                    </div>
-                    {% endif %}
-                    {% if invoice.po_number %}
-                    <div class="meta-field-row">
-                        <span class="meta-field-label">PO number:</span>
-                        <span class="meta-field-value">{{ invoice.po_number }}</span>
-                    </div>
-                    {% endif %}
+                    <div>Gat No. - 649, Moi-Nighoje Road, MOI, TAL-Khed</div>
+                    <div>City : Pune &nbsp; Pin : 410501</div>
+                    <div>State : Maharashtra &nbsp; State Code : 27</div>
+                    <div>Contact Person: Shweta Melmatti</div>
+                    <div>Email : sales@tedraauto.com</div>
+                    <div>GSTN No : 27AADCT1937D1ZI</div>
+                    <div>CIN : U28939PN2009PTC134036</div>
+                    <div>Web Site: www.tedraauto.com</div>
                 </td>
+                <td style="width: 50%; padding: 0;">
+                    <table class="meta-tbl">
+                        <tr>
+                            <td class="meta-lbl" style="border-top: none; border-left: none;">Invoice No.</td>
+                            <td class="meta-val" style="border-top: none;">{{ invoice.invoice_number }}</td>
+                            <td class="meta-lbl" style="border-top: none;">Invoice Date</td>
+                            <td class="meta-val" style="border-top: none; border-right: none;">{{ invoice.invoice_date|date:"d-m-Y" }}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">WO No.</td>
+                            <td class="meta-val"></td>
+                            <td class="meta-lbl">Project</td>
+                            <td class="meta-val" style="border-right: none;">{% if invoice.project %}{{ invoice.project.name }}{% endif %}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">Cust. PO No</td>
+                            <td class="meta-val">{{ invoice.po_number|default:"" }}</td>
+                            <td class="meta-lbl">Customer</td>
+                            <td class="meta-val" style="border-right: none;">{{ invoice.bill_to_name|default:"" }}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">Cust. PO</td>
+                            <td class="meta-val">{% if invoice.po_date %}{{ invoice.po_date|date:"d-m-Y" }}{% endif %}</td>
+                            <td class="meta-lbl">Vehicle No</td>
+                            <td class="meta-val" style="border-right: none;"></td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">Revision No</td>
+                            <td class="meta-val"></td>
+                            <td class="meta-lbl">LR No</td>
+                            <td class="meta-val" style="border-right: none;"></td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">Revision</td>
+                            <td class="meta-val"></td>
+                            <td class="meta-lbl">LR Date</td>
+                            <td class="meta-val" style="border-right: none;"></td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none;">E-Way Bill No</td>
+                            <td class="meta-val"></td>
+                            <td class="meta-lbl">Trans Mode</td>
+                            <td class="meta-val" style="border-right: none;"></td>
+                        </tr>
+                        <tr>
+                            <td class="meta-lbl" style="border-left: none; border-bottom: none;">Payment</td>
+                            <td class="meta-val" style="border-bottom: none;">{{ invoice.payment_mode|default:"" }}</td>
+                            <td class="meta-lbl" style="border-bottom: none;">Transporter</td>
+                            <td class="meta-val" style="border-right: none; border-bottom: none;"></td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
 
-                <!-- Col 2: Bill To -->
-                <td class="col-bill">
-                    <div class="box-title">Bill To</div>
-                    <div class="party-name">{{ invoice.bill_to_name|default:"-" }}</div>
-                    <div class="party-addr">{{ invoice.bill_to_address|default:"-" }}</div>
+            <!-- Receiver & Consignee -->
+            <tr>
+                <td style="width: 50%; min-height: 76px; height: 76px; padding: 4px 6px; font-size: 8.8px; line-height: 1.38;">
+                    <div style="margin-bottom: 3px;">Details of Receiver (Billed to),</div>
+                    {% if invoice.bill_to_name %}
+                    <div class="bold">{{ invoice.bill_to_name }}</div>
+                    {% endif %}
+                    {% if invoice.bill_to_address %}
+                    <div>{{ invoice.bill_to_address|linebreaksbr }}</div>
+                    {% endif %}
                     {% if invoice.bill_to_contact %}
-                    <div><span class="info-label">Contact No.:</span> {{ invoice.bill_to_contact }}</div>
+                    <div>Contact: {{ invoice.bill_to_contact }}</div>
                     {% endif %}
                     {% if invoice.bill_to_gstin %}
-                    <div><span class="info-label">GSTIN Number:</span> <strong>{{ invoice.bill_to_gstin }}</strong>
-                    </div>
+                    <div>GSTIN: {{ invoice.bill_to_gstin }}</div>
                     {% endif %}
-                    <div><span class="info-label">State:</span> {{ invoice.bill_to_state|default:"27-Maharashtra" }}
-                    </div>
+                    {% if invoice.bill_to_state %}
+                    <div>State: {{ invoice.bill_to_state }}</div>
+                    {% endif %}
                 </td>
-
-                <!-- Col 3: Ship To -->
-                <td class="col-ship">
-                    <div class="box-title">Ship To:</div>
-                    <div class="party-addr">
-                        {{ invoice.ship_to_address|default:invoice.bill_to_address|default:"-" }}
-                    </div>
+                <td style="width: 50%; min-height: 76px; height: 76px; padding: 4px 6px; font-size: 8.8px; line-height: 1.38;">
+                    <div style="margin-bottom: 3px;">Details of Consignee (Shipped to),</div>
+                    {% if invoice.ship_to_name %}
+                    <div class="bold">{{ invoice.ship_to_name }}</div>
+                    {% elif invoice.bill_to_name %}
+                    <div class="bold">{{ invoice.bill_to_name }}</div>
+                    {% endif %}
+                    {% if invoice.ship_to_address %}
+                    <div>{{ invoice.ship_to_address|linebreaksbr }}</div>
+                    {% elif invoice.bill_to_address %}
+                    <div>{{ invoice.bill_to_address|linebreaksbr }}</div>
+                    {% endif %}
+                    {% if invoice.ship_to_contact %}
+                    <div>Contact: {{ invoice.ship_to_contact }}</div>
+                    {% endif %}
+                    {% if invoice.ship_to_gstin %}
+                    <div>GSTIN: {{ invoice.ship_to_gstin }}</div>
+                    {% endif %}
+                    {% if invoice.ship_to_state %}
+                    <div>State: {{ invoice.ship_to_state }}</div>
+                    {% endif %}
                 </td>
             </tr>
         </table>
 
-        <!-- LINE ITEMS TABLE -->
-        <table class="items-table">
+        <!-- ITEMS TABLE + WATERMARK -->
+        <div class="items-area">
+            <div class="watermark">TEDRA</div>
+            <table class="items-tbl">
+                <thead>
+                    <tr>
+                        <th style="width: 5%;">Sr.<br />No.</th>
+                        <th style="width: 18%;">Part No<br />HSN/SAC</th>
+                        <th style="width: 35%;">Product Name</th>
+                        <th style="width: 9%;">Qty</th>
+                        <th style="width: 9%;">UOM</th>
+                        <th style="width: 12%;">Unit Rate (Rs)</th>
+                        <th style="width: 12%;">Amount &nbsp;(Rs)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items_list %}
+                    <tr>
+                        <td class="text-center">{{ forloop.counter }}</td>
+                        <td>
+                            <div>{{ item.item_name|truncatewords:3 }}</div>
+                            <div>{{ item.hsn_sac|default:"998718" }}</div>
+                        </td>
+                        <td>
+                            <div class="bold">{{ item.item_name }}</div>
+                            {% if item.description %}
+                            <div style="margin-top: 2px;">{{ item.description|linebreaksbr }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">{{ item.quantity|floatformat:2 }}</td>
+                        <td class="text-center">{{ item.unit|default:"Number" }}</td>
+                        <td class="text-right">{{ item.price_per_unit|floatformat:2|intcomma }}</td>
+                        <td class="text-right">{{ item.taxable_amount|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center" style="padding: 18px; color: #64748b;">No line items</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAX SUMMARY TABLE -->
+        <table class="tax-tbl" style="border-left: 1.2px solid #111827; border-right: 1.2px solid #111827;">
             <thead>
                 <tr>
-                    <th style="width: 25px;" class="text-center">#</th>
-                    <th>Item Name</th>
-                    <th style="width: 65px;" class="text-center">HSN/SAC</th>
-                    <th style="width: 50px;" class="text-center">Quantity</th>
-                    <th style="width: 75px;" class="text-right">Price/ Unit</th>
-                    <th style="width: 80px;" class="text-right">Discount</th>
-                    <th style="width: 80px;" class="text-right">GST</th>
-                    <th style="width: 85px;" class="text-right">Amount</th>
+                    <th style="width: 58%; border-top: none;"></th>
+                    <th style="width: 12%; border-top: none; text-align: center;">Tax Name</th>
+                    <th style="width: 8%; border-top: none; text-align: center;">Rate</th>
+                    <th style="width: 11%; border-top: none; text-align: center;">Taxable Amt</th>
+                    <th style="width: 11%; border-top: none; text-align: center;">Tax Amt</th>
                 </tr>
             </thead>
             <tbody>
-                {% for it in items_list %}
+                {% if invoice.igst_amount > 0 and invoice.cgst_amount == 0 and invoice.sgst_amount == 0 %}
                 <tr>
-                    <td class="text-center">{{ forloop.counter }}</td>
-                    <td>
-                        <strong>{{ it.item_name }}</strong>
-                        {% if it.description %}
-                        <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">{{ it.description }}</div>
-                        {% endif %}
-                    </td>
-                    <td class="text-center font-mono">{{ it.hsn_sac|default:"8421" }}</td>
-                    <td class="text-center"><strong>{{ it.quantity }}</strong></td>
-                    <td class="text-right">₹ {{ it.price_per_unit|floatformat:2 }}</td>
-                    <td class="text-right">
-                        {% if it.discount_amount > 0 %}
-                        ₹ {{ it.discount_amount|floatformat:2 }}
-                        {% if it.discount_percent > 0 %}<div style="font-size: 8px; color: #64748b;">({{
-                            it.discount_percent|floatformat:2 }}%)</div>{% endif %}
-                        {% else %}
-                        -
-                        {% endif %}
-                    </td>
-                    <td class="text-right">
-                        ₹ {{ it.gst_amount|floatformat:2 }}
-                        <div style="font-size: 8px; color: #64748b;">({{ it.gst_percent|floatformat:1 }}%)</div>
-                    </td>
-                    <td class="text-right"><strong>₹ {{ it.total_amount|floatformat:2 }}</strong></td>
+                    <td></td>
+                    <td class="text-center">IGST {{ first_gst_rate|floatformat:0 }}%</td>
+                    <td class="text-right">{{ first_gst_rate|floatformat:2 }}</td>
+                    <td class="text-right">{{ invoice.taxable_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ invoice.igst_amount|floatformat:2|intcomma }}</td>
                 </tr>
-                {% empty %}
+                {% else %}
                 <tr>
-                    <td colspan="8" class="text-center" style="padding: 15px; color: #94a3b8;">No items listed</td>
+                    <td></td>
+                    <td class="text-center">SGST {{ half_gst_rate|floatformat:0 }}%</td>
+                    <td class="text-right">{{ half_gst_rate|floatformat:2 }}</td>
+                    <td class="text-right">{{ invoice.taxable_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ invoice.sgst_amount|floatformat:2|intcomma }}</td>
                 </tr>
-                {% endfor %}
+                <tr>
+                    <td></td>
+                    <td class="text-center">CGST {{ half_gst_rate|floatformat:0 }}%</td>
+                    <td class="text-right">{{ half_gst_rate|floatformat:2 }}</td>
+                    <td class="text-right">{{ invoice.taxable_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ invoice.cgst_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endif %}
             </tbody>
-            <tfoot>
-                <tr class="total-row">
-                    <td colspan="3" style="text-align: left; padding-left: 12px;"><strong>Total</strong></td>
-                    <td class="text-center"><strong>{{ total_quantity }}</strong></td>
-                    <td class="text-right"></td>
-                    <td class="text-right"><strong>₹ {{ total_discount|floatformat:2 }}</strong></td>
-                    <td class="text-right"><strong>₹ {{ total_gst|floatformat:2 }}</strong></td>
-                    <td class="text-right"><strong>₹ {{ total_line_amount|floatformat:2 }}</strong></td>
-                </tr>
-            </tfoot>
         </table>
 
-        <!-- BOTTOM SPLIT SECTION (LEFT NOTES + RIGHT CALCULATIONS) -->
-        <table class="bottom-split-table">
+        <!-- AMOUNT IN WORDS & TOTALS -->
+        <table class="grid" style="border: 1.2px solid #111827; border-top: none;">
             <tr>
-                <!-- Left Pane -->
-                <td class="left-notes-pane">
-                    <div style="margin-bottom: 6px;">
-                        <div class="box-title">Pay To:</div>
-                        <div><span class="info-label">Bank Name:</span> {{ bank_name|default:"Icici Bank Limited, S. P.
-                            Pune" }}</div>
-                        <div><span class="info-label">Bank Account No.:</span> <strong>{{
-                                bank_account_no|default:"645105006800" }}</strong></div>
-                        <div><span class="info-label">Bank IFSC code:</span> <strong>{{ bank_ifsc|default:"ICIC0006451"
-                                }}</strong></div>
-                        <div><span class="info-label">Account Holder's Name:</span> {{ account_holder|default:"D S WATER
-                            TECH PVT LTD" }}</div>
-                    </div>
-
-                    <div style="margin-bottom: 6px; border-top: 1px solid #cbd5e1; padding-top: 4px;">
-                        <div class="box-title">Invoice Amount In Words</div>
-                        <div style="font-size: 9.5px; color: #0f172a; font-weight: 600;">
-                            {{ amount_in_words }}
-                        </div>
-                    </div>
-
-                    <div style="border-top: 1px solid #cbd5e1; padding-top: 4px; margin-bottom: 8px;">
-                        <div class="box-title">Terms And Conditions</div>
-                        <div style="font-size: 9px; color: #475569;">
-                            {{ terms_conditions|default:"Thank you for doing business with us." }}
-                        </div>
-                    </div>
-
-                    <div style="margin-top: 10px; padding-top: 4px;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr>
-                                <td style="vertical-align: bottom; padding: 0;">
-                                    <div style="font-size: 9.5px; color: #334155; margin-bottom: 4px;">For: <strong>{{ invoice.company_name|default:"TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD." }}</strong></div>
-                                    {% if signature_base64 %}
-                                    <div style="height: 46px; margin: 2px 0;">
-                                        <img src="{{ signature_base64 }}" alt="Signature"
-                                            style="max-height: 46px; width: auto; object-fit: contain;" />
-                                    </div>
-                                    {% else %}
-                                    <div style="height: 36px;"></div>
-                                    {% endif %}
-                                    <div style="font-weight: 800; font-size: 10px; color: #0f172a;">Authorized Signatory</div>
-                                </td>
-                                <td style="vertical-align: bottom; text-align: right; padding: 0; width: 84px;">
-                                    {% if stamp_base64 %}
-                                    <img src="{{ stamp_base64 }}" style="width: 78px; height: 78px; object-fit: contain; display: inline-block;" alt="TEDRA Stamp" />
-                                    {% else %}
-                                    <svg width="62" height="62" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-                                        <circle cx="50" cy="50" r="44" fill="none" stroke="#334155" stroke-width="1.6" />
-                                        <circle cx="50" cy="50" r="28" fill="none" stroke="#334155" stroke-width="1.1" />
-                                        <defs>
-                                            <path id="invStampPath" d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0" />
-                                        </defs>
-                                        <text fill="#334155" font-size="7.4" font-family="Arial, sans-serif" font-weight="700" letter-spacing="0.8">
-                                            <textPath href="#invStampPath" startOffset="5%">TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD. &#9733;</textPath>
-                                        </text>
-                                        <text x="50" y="53" text-anchor="middle" fill="#334155" font-size="8.5" font-family="Arial, sans-serif" font-weight="700">CHAKAN</text>
-                                    </svg>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                        </table>
-                    </div>
-                </td>
-
-                <!-- Right Pane -->
-                <td class="right-totals-pane">
-                    <table class="right-totals-table">
+                <td style="width: 68%; padding: 4px 6px; vertical-align: top;">
+                    <div class="text-center bold" style="font-size: 8.5px; margin-bottom: 3px;">Amount In Words</div>
+                    <div style="font-size: 8.8px; margin-bottom: 5px; min-height: 14px;">{{ amount_in_words }}</div>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 8.8px;">
                         <tr>
-                            <td>Sub Total</td>
-                            <td class="val-col">₹ {{ sub_total|floatformat:2 }}</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700; width: 28%;">Total Taxable Amt:</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700;">Rs {{ invoice.taxable_amount|floatformat:2|intcomma }}</td>
                         </tr>
                         <tr>
-                            <td>Discount</td>
-                            <td class="val-col">₹ {{ invoice.discount_total|default:0|floatformat:2 }}</td>
-                        </tr>
-                        {% if invoice.sgst_amount > 0 %}
-                        <tr>
-                            <td>SGST@9.0%</td>
-                            <td class="val-col">₹ {{ invoice.sgst_amount|floatformat:2 }}</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700;">Total Tax Amt:</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700;">Rs {{ invoice_tax_total|floatformat:2|intcomma }}</td>
                         </tr>
                         <tr>
-                            <td>CGST@9.0%</td>
-                            <td class="val-col">₹ {{ invoice.cgst_amount|floatformat:2 }}</td>
-                        </tr>
-                        {% elif invoice.igst_amount > 0 %}
-                        <tr>
-                            <td>IGST@18.0%</td>
-                            <td class="val-col">₹ {{ invoice.igst_amount|floatformat:2 }}</td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td>SGST@9.0%</td>
-                            <td class="val-col">₹ 0.00</td>
-                        </tr>
-                        <tr>
-                            <td>CGST@9.0%</td>
-                            <td class="val-col">₹ 0.00</td>
-                        </tr>
-                        {% endif %}
-                        <tr>
-                            <td>Round off</td>
-                            <td class="val-col font-mono">
-                                {% if invoice.round_off and invoice.round_off >= 0 %}+ ₹ {{ invoice.round_off|floatformat:2 }}{% elif invoice.round_off %}- ₹ {{ invoice.round_off|floatformat:2 }}{% else %}₹ 0.00{% endif %}
-                            </td>
-                        </tr>
-                        <tr class="grand-total-row">
-                            <td>Grand Total</td>
-                            <td class="val-col">₹ {{ invoice.grand_total|floatformat:2 }}</td>
-                        </tr>
-                        <tr>
-                            <td>Received</td>
-                            <td class="val-col">₹ {{ invoice.received_amount|default:0|floatformat:2 }}</td>
-                        </tr>
-                        <tr>
-                            <td>Balance</td>
-                            <td class="val-col">₹ {{ invoice.balance_amount|default:0|floatformat:2 }}</td>
-                        </tr>
-                        <tr>
-                            <td>You Saved</td>
-                            <td class="val-col" style="color: #16a34a;">₹ {{ invoice.you_saved|default:0|floatformat:2 }}</td>
-                        </tr>
-                        <tr>
-                            <td>Payment Mode</td>
-                            <td class="val-col" style="font-size: 8.5px;">{{ payment_mode_display }}</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700;">Total Amt:</td>
+                            <td style="border: none; padding: 1px 0; font-weight: 700;">Rs {{ invoice.grand_total|floatformat:2|intcomma }}</td>
                         </tr>
                     </table>
-                    </td>
+                </td>
+                <td style="width: 32%; padding: 0; vertical-align: top;">
+                    <table class="totals-tbl">
+                        <tr>
+                            <td class="bold" style="width: 55%; border-top: none; border-left: none;">Total Taxable Amt</td>
+                            <td class="text-right" style="width: 45%; border-top: none; border-right: none;">{{ invoice.taxable_amount|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none;">Total Tax Amt</td>
+                            <td class="text-right" style="border-right: none;">{{ invoice_tax_total|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none;">Rounding Off</td>
+                            <td class="text-right" style="border-right: none;">{{ invoice.round_off|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none; border-bottom: none;">Grand Total</td>
+                            <td class="text-right bold" style="border-right: none; border-bottom: none;">{{ invoice.grand_total|floatformat:2|intcomma }}</td>
+                        </tr>
+                    </table>
+                </td>
             </tr>
         </table>
 
-        <!-- SCISSOR CUT LINE -->
-        <div class="scissor-divider">
-            <span class="scissor-text">✂
-                ----------------------------------------------------------------------------------------------------------------------</span>
-        </div>
+        <!-- DECLARATION / TERMS -->
+        <table class="grid" style="border: 1.2px solid #111827; border-top: none;">
+            <tr>
+                <td style="padding: 4px 6px; font-size: 7.8px; line-height: 1.32;">
+                    {% if terms_conditions and terms_conditions != 'Thank you for doing business with us.' %}
+                    {{ terms_conditions|linebreaksbr }}
+                    {% else %}
+                    Certified that the Particulars given above are true and correct TERMS &amp; CONDITIONS OF SALE Goods once sold will not be taken back unless specifically agreed by us. Goods returned should be accompanied by valid GST Invoice for acceptance. Acceptance of Material will qualify us for full payment of this invoice. Payment only by A/C Payee Cheques / Demand Draft / NEFT/RTGS payable at Pune. Interest @ 21% will be charged on overdue outstanding bills. E &amp; O.E.Kindly advise us immediately, in case of any discrepancies in respect of shortage, prices, discount etc. Kindly avoid making short / part payments of this invoice without our consent Subject to PUNE Jurisdiction / All rights reserved by Tedra Automotive Solutions Private Limited.
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
 
-        <!-- ACKNOWLEDGEMENT SLIP -->
-        <div class="ack-box">
-            <table class="ack-header-table">
-                <tr>
-                    <td style="vertical-align: middle;">
-                        <div class="ack-pill">ACKNOWLEDGEMENT</div>
-                    </td>
-                    <td style="text-align: right; vertical-align: middle;">
-                        <div style="font-weight: 800; color: #24638f; text-transform: uppercase;">{{
-                            invoice.company_name|default:"D S WATER TECH PVT LTD" }}</div>
-                        <div style="color: #64748b; font-size: 8.5px;">GSTIN: {{
-                            invoice.company_gstin|default:"27AALCD8065C1ZJ" }} &nbsp;|&nbsp; STATE: {{
-                            invoice.company_state|default:"27-MAHARASHTRA" }}</div>
-                    </td>
-                </tr>
-            </table>
+        <!-- BANK DETAILS & STAMP/SIGNATURE -->
+        <table class="grid" style="border: 1.2px solid #111827; border-top: none;">
+            <tr>
+                <td style="width: 50%; padding: 0; vertical-align: top;">
+                    <table class="bank-tbl">
+                        <tr>
+                            <td class="bold" style="width: 34%; border-top: none; border-left: none;">Company's PAN</td>
+                            <td style="width: 66%; border-top: none; border-right: none;">{{ company_pan }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none;">Bank Name</td>
+                            <td style="border-right: none;">{{ bank_name }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none;">Branch</td>
+                            <td style="border-right: none;">{{ bank_branch }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none;">Acc/No.</td>
+                            <td style="border-right: none;">{{ bank_account_no }}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold" style="border-left: none; border-bottom: none;">IFSC</td>
+                            <td style="border-right: none; border-bottom: none;">{{ bank_ifsc }}</td>
+                        </tr>
+                    </table>
+                </td>
+                <td style="width: 50%; padding: 5px 8px; text-align: center; vertical-align: middle;">
+                    <div class="bold" style="font-size: 9px; margin-bottom: 4px;">For {{ account_holder }}</div>
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 68px;">
+                        {% if stamp_base64 %}
+                        <img src="{{ stamp_base64 }}" style="width: 64px; height: 64px; object-fit: contain; display: inline-block;" alt="TEDRA Stamp" />
+                        {% else %}
+                        <svg width="64" height="64" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style="display: inline-block;">
+                            <circle cx="50" cy="50" r="44" fill="none" stroke="#334155" stroke-width="1.5" />
+                            <circle cx="50" cy="50" r="28" fill="none" stroke="#334155" stroke-width="1" />
+                            <defs>
+                                <path id="invStampTextPath" d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0" />
+                            </defs>
+                            <text fill="#334155" font-size="7.4" font-family="Arial, sans-serif" font-weight="700" letter-spacing="0.8">
+                                <textPath href="#invStampTextPath" startOffset="5%">TEDRA AUTOMOTIVE SOLUTIONS PVT. LTD. &#9733;</textPath>
+                            </text>
+                            <text x="50" y="53" text-anchor="middle" fill="#334155" font-size="8.5" font-family="Arial, sans-serif" font-weight="700">CHAKAN</text>
+                        </svg>
+                        {% endif %}
+                        {% if signature_base64 %}
+                        <img src="{{ signature_base64 }}" style="max-height: 46px; max-width: 120px; object-fit: contain; display: inline-block;" alt="Signature" />
+                        {% endif %}
+                    </div>
+                    <div class="bold" style="font-size: 9px; margin-top: 2px;">Authorized Signature</div>
+                </td>
+            </tr>
+        </table>
 
-            <table class="ack-body-table">
-                <tr>
-                    <td style="width: 42%;">
-                        <div class="box-title">Invoice To:</div>
-                        <div style="font-weight: 700; color: #0f172a;">{{ invoice.bill_to_name|default:"-" }}</div>
-                        <div style="color: #475569; margin-top: 1px;">{{ invoice.bill_to_address|default:"-" }}</div>
-                    </td>
-                    <td style="width: 34%;">
-                        <div class="box-title">Invoice Details:</div>
-                        <div><span class="info-label">Invoice No. :</span> <strong>{{ invoice.invoice_number }}</strong></div>
-                        <div><span class="info-label">Invoice Date :</span> {{ invoice.invoice_date|date:"d-m-Y"|default:invoice.invoice_date }}</div>
-                        <div><span class="info-label">Invoice Amount :</span> <strong>₹ {{ invoice.grand_total|floatformat:2 }}</strong></div>
-                    </td>
-                    <td style="width: 24%; text-align: center; vertical-align: bottom;">
-                        <div style="border-bottom: 1px solid #94a3b8; width: 130px; margin: 0 auto 3px auto;"></div>
-                        <div style="font-weight: 700; color: #475569; font-size: 8.5px;">Receiver's Seal & Sign</div>
-                    </td>
-                </tr>
-            </table>
-        </div>
+        <!-- BOTTOM JURISDICTION & FOOTER -->
+        <table class="footer-bar">
+            <tr>
+                <td colspan="3" class="text-center" style="border-bottom: 1px solid #111827; padding: 2px 6px; font-size: 8.5px;">
+                    SUBJECT TO PUNE JURISDICTION
+                </td>
+            </tr>
+            <tr>
+                <td style="width: 30%; text-align: left;">{{ invoice.invoice_number }}</td>
+                <td style="width: 40%; text-align: center;">This is computer generated document</td>
+                <td style="width: 30%; text-align: right;">Page No &nbsp;1&nbsp; Of &nbsp;1</td>
+            </tr>
+        </table>
     </div>
-
 </body>
 
 </html>
