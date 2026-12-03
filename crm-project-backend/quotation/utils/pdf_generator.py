@@ -684,15 +684,25 @@ def generate_quotation_pdf(quotation, version, base_url=None):
         html_string = render_to_string('pdf/quotation.html', context)
         
         from weasyprint import default_url_fetcher
+        from weasyprint.formatting_structure.boxes import TextBox, ReplacedBox
+
         def safe_url_fetcher(url, *args, **kwargs):
             if url.startswith('data:'):
                 return default_url_fetcher(url, *args, **kwargs)
             return {'string': b'', 'mime_type': 'text/plain'}
 
-        pdf = HTML(
+        doc = HTML(
             string=html_string,
             url_fetcher=safe_url_fetcher
-        ).write_pdf()
+        ).render()
+        non_empty_pages = [
+            p for p in doc.pages
+            if any(
+                (isinstance(b, TextBox) and b.text.strip()) or isinstance(b, ReplacedBox)
+                for b in p._page_box.all_children()[0].descendants()
+            )
+        ]
+        pdf = doc.copy(non_empty_pages or doc.pages).write_pdf()
         return pdf
     except Exception as e:
         logger.error(f"Error generating quotation PDF: {str(e)}", exc_info=True)

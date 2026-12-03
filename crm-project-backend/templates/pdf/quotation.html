@@ -176,9 +176,13 @@
             }
 
             .cover-page {
-                min-height: 268mm;
+                min-height: auto;
                 padding-bottom: 0;
                 margin-bottom: 0;
+            }
+
+            .letter-page {
+                min-height: auto;
             }
 
             .page-break-visual {
@@ -209,6 +213,8 @@
             text-transform: uppercase;
             margin: 14px 0 6px 0;
             letter-spacing: 0.2px;
+            page-break-after: avoid;
+            break-after: avoid;
         }
 
         .sub-heading {
@@ -218,11 +224,17 @@
             text-decoration: underline;
             text-transform: uppercase;
             margin: 12px 0 6px 0;
+            page-break-after: avoid;
+            break-after: avoid;
         }
 
         .page-break {
             page-break-before: always;
             break-before: page;
+        }
+
+        .letter-page > div > *:last-child {
+            margin-bottom: 0 !important;
         }
 
         p {
@@ -865,7 +877,7 @@
                 {% endif %}
                 {% endfor %}
                 {% endif %}
-            {% if not forloop.last %}
+                {% if not forloop.last %}
             </div>
 
             {% if is_html_preview %}
@@ -907,9 +919,10 @@
                     {% endif %}
                 </div>
                 {% endif %}
-        {% endif %}
+                {% endif %}
 
-                <div class="section-heading" style="margin-top: {% if custom_sections %}22px{% else %}0{% endif %};">PRICE OFFER FOR SUPPLY OF MATERIAL &amp; INSTALLATION</div>
+                <div class="section-heading" style="margin-top: {% if custom_sections %}22px{% else %}0{% endif %};">
+                    PRICE OFFER FOR SUPPLY OF MATERIAL &amp; INSTALLATION</div>
                 <table class="price-table">
                     <thead>
                         <tr>
@@ -1000,7 +1013,7 @@
                     <tbody>
                         {% for row in term.table_data.rows %}
                         <tr
-                            class="{% if term.table_data.headers.0  ==  '%' %}alt-light{% elif forloop.counter0|divisibleby:2 %}alt-dark{% else %}alt-light{% endif %}">
+                            class="{% if term.table_data.headers.0 == '%' %}alt-light{% elif forloop.counter0|divisibleby:2 %}alt-dark{% else %}alt-light{% endif %}">
                             {% for cell in row %}
                             {% if cell.subRows %}
                             <td{% if cell.colspan > 1 %} colspan="{{ cell.colspan }}"{% endif %} style="padding: 0;">
@@ -1032,62 +1045,28 @@
                 <p style="margin-top: 6px;">{{ term.description|linebreaksbr }}</p>
                 {% endif %}
                 {% else %}
-                <div
-                    style="color: #111827; font-weight: 700; font-size: 11.5px; text-transform: uppercase; margin: 14px 0 4px 0;">
-                    {{ term.name|upper }}</div>
-                {% if term.description_html %}
-                <div>{{ term.description_html|safe }}</div>
-                {% elif term.description %}
-                <p>{{ term.description|linebreaksbr }}</p>
-                {% elif term.bullets %}
-                <ul>
-                    {% for b in term.bullets %}
-                    <li>{{ b }}</li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                {% endif %}
-                {% endfor %}
-                {% endif %}
-            </div>
-
-            {% if is_html_preview %}
-            <div style="margin-top: 28px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
-                <table style="width: 100%; border-collapse: collapse; font-family: Cambria, Georgia, serif;">
-                    <tr>
-                        <td style="text-align: left; vertical-align: top; width: 50%;">
-                            <div style="color: #0b74b8; font-size: 11.5px;">Offer for supply and installation of car
-                                parking system</div>
-                            <div style="color: #1e4e8c; font-size: 9.5px; margin-top: 2px;">Doc No : QF/MKT/03</div>
-                        </td>
-                        <td
-                            style="text-align: center; vertical-align: bottom; color: #1e4e8c; font-size: 9.5px; width: 35%;">
-                            Rev No &amp; Date : 01/02/05/2023
-                        </td>
-                        <td
-                            style="text-align: right; vertical-align: top; color: #0b74b8; font-size: 11.5px; font-weight: 600; width: 15%;">
-                            {{ custom_sections|length|add:4 }}
-                        </td>
-                    </tr>
-                </table>
-            </div>
-            {% endif %}
-        </div>
-
-        <!--  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  OUR BANK AND OTHER DETAILS & DELIVERY SCHEDULE  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  -->
-        <div class="{% if is_html_preview %}page-break-visual{% else %}page-break{% endif %}"></div>
-
-        <div class="letter-page">
-            <div>
-                {% if is_html_preview %}
-                <div style="text-align: right; margin-bottom: 12px;">
-                    {% if logo_base64 %}
-                    <img src="{{ logo_base64 }}" style="height: 52px; width: auto;" alt="TEDRA Logo" />
+                <div style="page-break-inside: avoid; break-inside: avoid;">
+                    <div
+                        style="color: #111827; font-weight: 700; font-size: 11.5px; text-transform: uppercase; margin: 14px 0 4px 0; page-break-after: avoid; break-after: avoid;">
+                        {{ term.name|upper }}</div>
+                    {% if term.description_html %}
+                    <div>{{ term.description_html|safe }}</div>
+                    {% elif term.description %}
+                    <p>{{ term.description|linebreaksbr }}</p>
+                    {% elif term.bullets %}
+                    <ul>
+                        {% for b in term.bullets %}
+                        <li>{{ b }}</li>
+                        {% endfor %}
+                    </ul>
                     {% endif %}
                 </div>
                 {% endif %}
+                {% endfor %}
+                {% endif %}
 
-                <div class="sub-heading" style="margin-top: 0;">OUR BANK AND OTHER DETAILS</div>
+                <!--  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  OUR BANK AND OTHER DETAILS & DELIVERY SCHEDULE  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  -->
+                <div class="sub-heading" style="margin-top: 20px;">OUR BANK AND OTHER DETAILS</div>
                 <table class="tedra-table">
                     <tbody>
                         <tr class="alt-dark">
@@ -1129,7 +1108,8 @@
                 {% for term in post_bank_terms %}
                 {% ifchanged term.category_name %}
                 {% if term.category_description %}
-                <div class="sub-heading" style="margin-top: 16px; margin-bottom: 6px;">{{ term.category_description }}</div>
+                <div class="sub-heading" style="margin-top: 16px; margin-bottom: 6px;">{{ term.category_description }}
+                </div>
                 {% endif %}
                 {% endifchanged %}
                 {% if term.table_data %}
@@ -1138,8 +1118,8 @@
                     <thead>
                         <tr>
                             {% for h in term.table_data.headers %}
-                            <th{% if h == "%" or h == "NO" or h == "NO." %} style="width: 65px; text-align: center;"{% else %} style="padding-left: 18px;"{% endif %}>{{ h }}</th>
-                            {% endfor %}
+                            <th{% if h == "%" or h == "NO" or h == "NO." %} style="width: 65px; text-align: center;" {% else %} style="padding-left: 18px;" {% endif %}>{{ h }}</th>
+                                {% endfor %}
                         </tr>
                     </thead>
                     <tbody>
@@ -1152,16 +1132,18 @@
                                     {% for sr in cell.subRows %}
                                     <tr>
                                         {% for sv in sr %}
-                                        <td style="border: none; {% if not forloop.last %}border-right: 1px solid #1e293b; width: 110px;{% endif %} {% if not forloop.parentloop.last %}border-bottom: 1px solid #1e293b;{% endif %} padding: 4px 8px;">{{ sv|safe }}</td>
+                                        <td
+                                            style="border: none; {% if not forloop.last %}border-right: 1px solid #1e293b; width: 110px;{% endif %} {% if not forloop.parentloop.last %}border-bottom: 1px solid #1e293b;{% endif %} padding: 4px 8px;">
+                                            {{ sv|safe }}</td>
                                         {% endfor %}
                                     </tr>
                                     {% endfor %}
                                 </table>
-                            </td>
-                            {% else %}
-                            <td{% if cell.colspan > 1 %} colspan="{{ cell.colspan }}"{% endif %}{% if cell.html == "✓" or cell.html == "&#10003;" %} style="text-align: center;"{% endif %}>{{ cell.html|safe }}</td>
-                            {% endif %}
-                            {% endfor %}
+                                </td>
+                                {% else %}
+                                <td{% if cell.colspan > 1 %} colspan="{{ cell.colspan }}"{% endif %}{% if cell.html == "✓" or cell.html == "&#10003;" %} style="text-align: center;"{% endif %}>{{ cell.html|safe }}</td>
+                                    {% endif %}
+                                    {% endfor %}
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -1172,60 +1154,28 @@
                 <p style="margin-top: 8px;">{{ term.description|linebreaksbr }}</p>
                 {% endif %}
                 {% else %}
-                <div style="font-weight: 700; font-size: 11.5px; color: #111827; margin: 10px 0 3px 0;">{{ term.name }}</div>
-                {% if term.description_html %}
-                <div>{{ term.description_html|safe }}</div>
-                {% elif term.description %}
-                <p>{{ term.description|linebreaksbr }}</p>
-                {% elif term.bullets %}
-                <ul>
-                    {% for b in term.bullets %}
-                    <li>{{ b }}</li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                {% endif %}
-                {% endfor %}
-                {% endif %}
-            </div>
-
-            {% if is_html_preview %}
-            <div style="margin-top: 28px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
-                <table style="width: 100%; border-collapse: collapse; font-family: Cambria, Georgia, serif;">
-                    <tr>
-                        <td style="text-align: left; vertical-align: top; width: 50%;">
-                            <div style="color: #0b74b8; font-size: 11.5px;">Offer for supply and installation of car
-                                parking system</div>
-                            <div style="color: #1e4e8c; font-size: 9.5px; margin-top: 2px;">Doc No : QF/MKT/03</div>
-                        </td>
-                        <td
-                            style="text-align: center; vertical-align: bottom; color: #1e4e8c; font-size: 9.5px; width: 35%;">
-                            Rev No &amp; Date : 01/02/05/2023
-                        </td>
-                        <td
-                            style="text-align: right; vertical-align: top; color: #0b74b8; font-size: 11.5px; font-weight: 600; width: 15%;">
-                            {{ custom_sections|length|add:5 }}
-                        </td>
-                    </tr>
-                </table>
-            </div>
-            {% endif %}
-        </div>
-
-        <!--  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  CLOSING STAMP & SIGNATURE PAGE  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  -->
-        <div class="{% if is_html_preview %}page-break-visual{% else %}page-break{% endif %}"></div>
-
-        <div class="letter-page">
-            <div>
-                {% if is_html_preview %}
-                <div style="text-align: right; margin-bottom: 12px;">
-                    {% if logo_base64 %}
-                    <img src="{{ logo_base64 }}" style="height: 52px; width: auto;" alt="TEDRA Logo" />
+                <div style="page-break-inside: avoid; break-inside: avoid;">
+                    <div
+                        style="font-weight: 700; font-size: 11.5px; color: #111827; margin: 10px 0 3px 0; page-break-after: avoid; break-after: avoid;">
+                        {{ term.name }}</div>
+                    {% if term.description_html %}
+                    <div>{{ term.description_html|safe }}</div>
+                    {% elif term.description %}
+                    <p>{{ term.description|linebreaksbr }}</p>
+                    {% elif term.bullets %}
+                    <ul>
+                        {% for b in term.bullets %}
+                        <li>{{ b }}</li>
+                        {% endfor %}
+                    </ul>
                     {% endif %}
                 </div>
                 {% endif %}
+                {% endfor %}
+                {% endif %}
 
-                <div style="margin-top: 120px;">
+                <!--  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  CLOSING STAMP & SIGNATURE  ==  ==  ==  ==  ==  ==  ==  ==  ==  ==  -->
+                <div style="margin-top: 32px; page-break-inside: avoid; break-inside: avoid;">
                     <table style="width: 100%; border-collapse: collapse;">
                         <tr>
                             <td style="width: 48%; text-align: right; vertical-align: middle; padding-right: 28px;">
@@ -1244,7 +1194,8 @@
                                     </defs>
                                     <text fill="#334155" font-size="7.4" font-family="Arial, sans-serif"
                                         font-weight="700" letter-spacing="0.8">
-                                        <textPath href="#stampTextPathClosing" startOffset="5%">TEDRA AUTOMOTIVE SOLUTIONS
+                                        <textPath href="#stampTextPathClosing" startOffset="5%">TEDRA AUTOMOTIVE
+                                            SOLUTIONS
                                             PVT. LTD. &#9733;</textPath>
                                     </text>
                                     <text x="50" y="53" text-anchor="middle" fill="#334155" font-size="8.5"
@@ -1287,7 +1238,7 @@
                         </td>
                         <td
                             style="text-align: right; vertical-align: top; color: #0b74b8; font-size: 11.5px; font-weight: 600; width: 15%;">
-                            {{ custom_sections|length|add:6 }}
+                            {{ custom_sections|length|add:5 }}
                         </td>
                     </tr>
                 </table>
