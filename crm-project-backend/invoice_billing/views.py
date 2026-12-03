@@ -132,17 +132,18 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             return HttpResponse(f"Error retrieving invoice: {e}", status=500)
 
         format_param = request.query_params.get('format', '').lower()
+        copy_for = request.query_params.get('copy_for', 'ORIGINAL FOR BUYER')
 
         if format_param == 'html':
             try:
-                html_content = render_invoice_html(invoice)
+                html_content = render_invoice_html(invoice, copy_for=copy_for)
                 return HttpResponse(html_content, content_type='text/html')
             except Exception as e:
                 logger.exception(f"Error rendering HTML invoice {pk}: {e}")
                 return HttpResponse(f"Error rendering HTML invoice: {e}", status=500)
 
         try:
-            pdf_bytes = generate_invoice_pdf(invoice)
+            pdf_bytes = generate_invoice_pdf(invoice, copy_for=copy_for)
             disposition = request.query_params.get('disposition', 'inline')
             response = HttpResponse(pdf_bytes, content_type='application/pdf')
             filename = f"Tax_Invoice_{invoice.invoice_number}.pdf"
@@ -151,7 +152,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         except Exception as e:
             logger.warning(f"WeasyPrint PDF generation failed ({e}), falling back to HTML invoice view")
             try:
-                html_content = render_invoice_html(invoice)
+                html_content = render_invoice_html(invoice, copy_for=copy_for)
                 return HttpResponse(html_content, content_type='text/html')
             except Exception as html_err:
                 logger.exception(f"Error rendering fallback HTML invoice {pk}: {html_err}")
@@ -168,8 +169,9 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             logger.exception(f"Error fetching invoice {pk}: {e}")
             return HttpResponse(f"Error retrieving invoice: {e}", status=500)
 
+        copy_for = request.query_params.get('copy_for', 'ORIGINAL FOR BUYER')
         try:
-            html_content = render_invoice_html(invoice)
+            html_content = render_invoice_html(invoice, copy_for=copy_for)
             return HttpResponse(html_content, content_type='text/html')
         except Exception as e:
             logger.exception(f"Error rendering HTML invoice {pk}: {e}")

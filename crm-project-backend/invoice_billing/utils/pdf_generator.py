@@ -33,7 +33,7 @@ def amount_to_indian_words(num_val):
     return f"{num_val} Rupees only"
 
 
-def build_invoice_pdf_context(invoice):
+def build_invoice_pdf_context(invoice, copy_for="ORIGINAL FOR BUYER"):
     """Build context for rendering invoice.html template"""
     items_qs = invoice.items.all()
     items_list = []
@@ -197,20 +197,21 @@ def build_invoice_pdf_context(invoice):
         'half_gst_rate': half_gst_rate,
         'first_gst_rate': first_gst_rate,
         'terms_conditions': terms_conditions,
+        'copy_for': (copy_for or 'ORIGINAL FOR BUYER').strip(),
         'is_html_preview': False,
     }
 
 
-def render_invoice_html(invoice):
+def render_invoice_html(invoice, copy_for="ORIGINAL FOR BUYER"):
     """Render HTML string for invoice.html"""
-    context = build_invoice_pdf_context(invoice)
+    context = build_invoice_pdf_context(invoice, copy_for=copy_for)
     context['is_html_preview'] = True
     return render_to_string('pdf/invoice.html', context)
 
 
-def generate_invoice_pdf(invoice):
+def generate_invoice_pdf(invoice, copy_for="ORIGINAL FOR BUYER"):
     """Generate invoice PDF bytes using WeasyPrint"""
-    context = build_invoice_pdf_context(invoice)
+    context = build_invoice_pdf_context(invoice, copy_for=copy_for)
     html_string = render_to_string('pdf/invoice.html', context)
 
     if HTML is None:

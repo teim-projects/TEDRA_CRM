@@ -181,6 +181,139 @@ export default function InvoiceManagement() {
 
   // Download PDF file
   const handleDownloadPDF = async (invoiceId, invoiceNumber) => {
+    const copyOptions = [
+      "ORIGINAL FOR BUYER",
+      "DUPLICATE FOR TRANSPORTER",
+      "TRIPLICATE FOR SUPPLIER",
+      "Extra Copy",
+    ];
+
+    const { value: copyFor, isConfirmed } = await Swal.fire({
+      title: "Download Invoice PDF",
+      width: "440px",
+      padding: "1.25rem 1.5rem 1.5rem",
+      html: `
+        <div style="text-align: left; font-size: 13px; color: #475569; margin-top: 4px;">
+          <p style="margin: 0 0 12px 0; font-size: 12.5px; color: #64748b; text-align: center;">
+            Select a copy recipient from the list or type a custom label
+          </p>
+          <label for="invoice-copy-input" style="display: block; font-weight: 600; font-size: 12px; color: #334155; margin-bottom: 6px;">
+            Copy Recipient
+          </label>
+          <div style="position: relative;">
+            <input
+              id="invoice-copy-input"
+              type="text"
+              value="ORIGINAL FOR BUYER"
+              placeholder="Select or type copy label..."
+              autocomplete="off"
+              style="width: 100%; box-sizing: border-box; padding: 10px 38px 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 13px; font-weight: 500; color: #0f172a; background: #f8fafc; outline: none; transition: border-color 0.15s, box-shadow 0.15s;"
+            />
+            <button
+              id="invoice-copy-toggle"
+              type="button"
+              aria-label="Toggle options"
+              style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: #e2e8f0; border: none; border-radius: 6px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #334155; font-size: 11px;"
+            >&#9662;</button>
+            <div
+              id="invoice-copy-dropdown"
+              style="display: none; position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(15,23,42,0.16); z-index: 9999; overflow: hidden;"
+            >
+              ${copyOptions
+                .map(
+                  (opt, idx) =>
+                    `<div class="inv-copy-opt" data-val="${opt}" style="padding: 9px 12px; cursor: pointer; font-size: 12.5px; font-weight: 500; color: #1e293b; ${idx < copyOptions.length - 1 ? "border-bottom: 1px solid #f1f5f9;" : ""}">${opt}</div>`
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: "Download PDF",
+      confirmButtonColor: "#16a34a",
+      cancelButtonText: "Cancel",
+      didOpen: () => {
+        const htmlContainer = Swal.getHtmlContainer();
+        const popup = Swal.getPopup();
+        if (htmlContainer) {
+          htmlContainer.style.overflow = "visible";
+          htmlContainer.style.position = "relative";
+          htmlContainer.style.zIndex = "20";
+        }
+        if (popup) popup.style.overflow = "visible";
+
+        const input = document.getElementById("invoice-copy-input");
+        const toggle = document.getElementById("invoice-copy-toggle");
+        const dropdown = document.getElementById("invoice-copy-dropdown");
+        if (!input || !toggle || !dropdown) return;
+
+        // Avoid auto-opening on Swal's initial focus
+        input.blur();
+
+        const openDropdown = () => {
+          dropdown.style.display = "block";
+        };
+        const closeDropdown = () => {
+          dropdown.style.display = "none";
+        };
+
+        input.addEventListener("focus", () => {
+          input.style.borderColor = "#16a34a";
+          input.style.background = "#ffffff";
+          input.style.boxShadow = "0 0 0 3px rgba(22, 163, 74, 0.12)";
+        });
+        input.addEventListener("blur", () => {
+          input.style.borderColor = "#cbd5e1";
+          input.style.background = "#f8fafc";
+          input.style.boxShadow = "none";
+        });
+
+        toggle.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (dropdown.style.display === "block") {
+            closeDropdown();
+          } else {
+            openDropdown();
+            input.focus();
+          }
+        });
+        input.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDropdown();
+        });
+
+        dropdown.querySelectorAll(".inv-copy-opt").forEach((el) => {
+          el.addEventListener("mouseenter", () => {
+            el.style.backgroundColor = "#f0fdf4";
+            el.style.color = "#15803d";
+          });
+          el.addEventListener("mouseleave", () => {
+            el.style.backgroundColor = "#ffffff";
+            el.style.color = "#1e293b";
+          });
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            input.value = el.getAttribute("data-val") || "";
+            closeDropdown();
+          });
+        });
+
+        document.addEventListener("click", closeDropdown);
+      },
+      preConfirm: () => {
+        const input = document.getElementById("invoice-copy-input");
+        const val = input ? input.value.trim() : "";
+        if (!val) {
+          Swal.showValidationMessage("Please select or enter who this PDF is for.");
+          return false;
+        }
+        return val;
+      },
+    });
+
+    if (!isConfirmed) return;
+
     Swal.fire({
       title: "Downloading Invoice PDF...",
       html: `
@@ -204,7 +337,7 @@ export default function InvoiceManagement() {
         localStorage.getItem("token") ||
         localStorage.getItem("authToken") ||
         "";
-      const url = `${baseApi}/invoice/invoices/${invoiceId}/pdf/?disposition=attachment`;
+      const url = `${baseApi}/invoice/invoices/${invoiceId}/pdf/?disposition=attachment&copy_for=${encodeURIComponent(copyFor)}`;
       const response = await fetch(url, {
         headers: {
           Authorization: `Bearer ${token}`
