@@ -1,1 +1,0 @@
-import{d as o}from"./react-vendor-BIoEXxAv.js";import{L as r}from"./index-B_iP_Imu.js";import"./ui-vendor-COpAKkJc.js";import"./icons-vendor-BL_1Wz1R.js";function e(){return o.jsx(r,{forceForgot:!0})}export{e as default};

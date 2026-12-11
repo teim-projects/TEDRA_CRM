@@ -11,57 +11,32 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
-          if (
-            id.includes("/react/") ||
-            id.includes("/react-dom/") ||
-            id.includes("/react-router") ||
-            id.includes("/scheduler/") ||
-            id.includes("\\react\\") ||
-            id.includes("\\react-dom\\") ||
-            id.includes("\\react-router") ||
-            id.includes("\\scheduler\\")
-          ) {
+          if (/[/\\]node_modules[/\\](?:react|react-dom|react-router|react-router-dom|scheduler)[/\\]/.test(id)) {
             return "react-vendor";
           }
           if (
-            id.includes("@react-pdf") ||
-            id.includes("pdfkit") ||
-            id.includes("fontkit") ||
-            id.includes("yoga-layout") ||
-            id.includes("brotli") ||
-            id.includes("linebreak") ||
-            id.includes("restructure") ||
-            id.includes("unicode-properties") ||
-            id.includes("png-js")
+            /[/\\]node_modules[/\\](?:@react-pdf|pdfkit|fontkit|yoga-layout|brotli|linebreak|restructure|unicode-properties|png-js)/.test(id)
           ) {
             return "pdf-vendor";
           }
-          if (id.includes("xlsx")) {
+          if (/[/\\]node_modules[/\\]xlsx[/\\]/.test(id)) {
             return "excel-vendor";
           }
           if (
-            id.includes("apexcharts") ||
-            id.includes("react-apexcharts") ||
-            id.includes("chart.js") ||
-            id.includes("react-chartjs-2")
+            /[/\\]node_modules[/\\](?:apexcharts|react-apexcharts|chart\.js|react-chartjs-2)[/\\]/.test(id)
           ) {
             return "charts-vendor";
           }
-          if (id.includes("country-state-city")) {
+          if (/[/\\]node_modules[/\\]country-state-city[/\\]/.test(id)) {
             return "geo-vendor";
           }
           if (
-            id.includes("lucide-react") ||
-            id.includes("react-icons") ||
-            id.includes("@fortawesome")
+            /[/\\]node_modules[/\\](?:lucide-react|react-icons|@fortawesome)[/\\]/.test(id)
           ) {
             return "icons-vendor";
           }
           if (
-            id.includes("framer-motion") ||
-            id.includes("sweetalert2") ||
-            id.includes("react-select") ||
-            id.includes("@emotion")
+            /[/\\]node_modules[/\\](?:framer-motion|sweetalert2|react-select|@emotion|motion-dom|motion-utils)[/\\]/.test(id)
           ) {
             return "ui-vendor";
           }

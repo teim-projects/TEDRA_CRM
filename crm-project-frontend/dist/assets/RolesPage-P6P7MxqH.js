@@ -1,1 +1,0 @@
-import{d as o}from"./react-vendor-BIoEXxAv.js";import{B as t}from"./Base-CigMf59S.js";import{R as e}from"./RolePermissionManagement-P1L9gQNS.js";import{a as s}from"./index-B_iP_Imu.js";import"./ui-vendor-COpAKkJc.js";import"./icons-vendor-BL_1Wz1R.js";function l(){const r=s();return o.jsx(t,{title:"",children:o.jsx(e,{baseApi:r})})}export{l as default};
