@@ -640,7 +640,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
         // Fallback: search converted customers
         if (!lead) {
           try {
-            const custRes = await api.get(`lead/customers/?search=${cleanMobile}`);
+            const custRes = await api.get(`lead/customer/?search=${cleanMobile}&limit=50`);
             const custData = Array.isArray(custRes.data) ? custRes.data : custRes.data?.results || [];
             const cust = custData.find(
               (c) => String(c.contact_number || "").replace(/\D/g, "") === cleanMobile
@@ -716,7 +716,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
 
         let custData = [];
         try {
-          const custRes = await api.get(`lead/customers/?search=${encodeURIComponent(q)}`);
+          const custRes = await api.get(`lead/customer/?search=${encodeURIComponent(q)}&limit=50`);
           custData = Array.isArray(custRes.data) ? custRes.data : custRes.data?.results || [];
         } catch {
           // ignore customer search error

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import Base from "./Base";
 import { MdPerson, MdLock, MdCheck, MdShield, MdEmail, MdPhone } from "react-icons/md";
-import { getTokenPayload } from "../utils/authUtils";
+import { getTokenPayload, fetchUserProfileDeduped } from "../utils/authUtils";
 
 export default function ProfileSection() {
   const navigate = useNavigate();
@@ -43,40 +43,18 @@ export default function ProfileSection() {
 
     setLoading(true);
     try {
+      const data = await fetchUserProfileDeduped(BASE_API);
       if (isCustomerUser) {
-        const res = await fetch(`${BASE_API}/api/customer/me/`, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+        setCustomerProfile(data.customer_profile || data);
+        setProfile({
+          first_name: data.contact_person || data.name || "",
+          last_name: "",
+          full_name: data.full_name || data.name || "Customer",
+          email: data.email || "",
+          mobile_no: data.mobile_no || "",
+          role_name: `CUSTOMER (${data.customer_code || "PORTAL"})`,
         });
-        if (res.ok) {
-          const data = await res.json();
-          setCustomerProfile(data.customer_profile || data);
-          setProfile({
-            first_name: data.contact_person || data.name || "",
-            last_name: "",
-            full_name: data.full_name || data.name || "Customer",
-            email: data.email || "",
-            mobile_no: data.mobile_no || "",
-            role_name: `CUSTOMER (${data.customer_code || "PORTAL"})`,
-          });
-        } else {
-          navigate("/login", { replace: true });
-        }
-        return;
-      }
-
-      // First try /auth/me/ or dj-rest-auth user
-      const res = await fetch(`${BASE_API}/auth/me/`, {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
+      } else {
         setProfile({
           first_name: data.first_name || "",
           last_name: data.last_name || "",
@@ -85,30 +63,12 @@ export default function ProfileSection() {
           mobile_no: data.mobile_no || "",
           role_name: data.role?.name ? data.role.name.toUpperCase() : "ADMIN / SUPERUSER",
         });
-      } else {
-        // Fallback to dj-rest-auth user
-        const fallbackRes = await fetch(`${BASE_API}/auth/dj-rest-auth/user/`, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        if (fallbackRes.ok) {
-          const data = await fallbackRes.json();
-          setProfile({
-            first_name: data.first_name || "",
-            last_name: data.last_name || "",
-            full_name: data.full_name || `${data.first_name || ""} ${data.last_name || ""}`.trim() || data.email || "Administrator",
-            email: data.email || "",
-            mobile_no: data.mobile_no || "",
-            role_name: data.role?.name ? data.role.name.toUpperCase() : "ADMIN / SUPERUSER",
-          });
-        } else {
-          navigate("/login", { replace: true });
-        }
       }
     } catch (err) {
+      if (err?.status === 401) {
+        navigate("/login", { replace: true });
+        return;
+      }
       console.error("Error fetching user profile:", err);
     } finally {
       setLoading(false);

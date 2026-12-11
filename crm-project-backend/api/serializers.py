@@ -404,15 +404,27 @@ class SiteSerializers(serializers.ModelSerializer):
     has_project = serializers.SerializerMethodField()
     project_details = serializers.SerializerMethodField()
 
+    def _get_latest_project(self, obj):
+        if hasattr(obj, '_cached_latest_project'):
+            return obj._cached_latest_project
+        prefetched = getattr(obj, '_prefetched_objects_cache', None) or {}
+        if 'projects' in prefetched:
+            projs = list(obj.projects.all())
+            latest = max(projs, key=lambda p: p.id) if projs else None
+        else:
+            latest = obj.projects.order_by('-id').first()
+        obj._cached_latest_project = latest
+        return latest
+
     def get_has_project(self, obj):
         try:
-            return obj.projects.exists()
+            return self._get_latest_project(obj) is not None
         except Exception:
             return False
 
     def get_project_details(self, obj):
         try:
-            proj = obj.projects.order_by('-id').first()
+            proj = self._get_latest_project(obj)
             if proj:
                 return {
                     "id": proj.id,

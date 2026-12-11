@@ -5,6 +5,7 @@ from .models import (
     Priority, PipelineStage, LeadStatus, Project
 )
 from api.serializers import CustomUserDetailsSerializer
+from api.cache_utils import get_product_name_map
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
@@ -22,23 +23,18 @@ def resolve_product_names_list(items):
     if not isinstance(items, list):
         items = [items]
 
-    from product_management.models import Product
-
-    ids_to_lookup = set()
+    has_digit_ids = False
     for item in items:
-        if isinstance(item, int):
-            ids_to_lookup.add(item)
-        elif isinstance(item, str) and item.strip().isdigit():
-            ids_to_lookup.add(int(item.strip()))
-        elif isinstance(item, dict):
+        if isinstance(item, int) or (isinstance(item, str) and item.strip().isdigit()):
+            has_digit_ids = True
+            break
+        if isinstance(item, dict):
             val = item.get("name") or item.get("product") or item.get("product_name") or ""
             if isinstance(val, int) or (isinstance(val, str) and str(val).strip().isdigit()):
-                ids_to_lookup.add(int(str(val).strip()))
+                has_digit_ids = True
+                break
 
-    prod_map = {}
-    if ids_to_lookup:
-        for p in Product.objects.filter(id__in=ids_to_lookup):
-            prod_map[p.id] = p.name
+    prod_map = get_product_name_map() if has_digit_ids else {}
 
     resolved = []
     for item in items:
@@ -121,16 +117,30 @@ class CustomerSerializer(serializers.ModelSerializer):
     has_project = serializers.SerializerMethodField()
 
     def get_has_project(self, obj):
+        cache = getattr(obj, "_prefetched_objects_cache", {})
+        if "projects" in cache:
+            return len(cache["projects"]) > 0
         return obj.projects.exists()
 
     referral_points = serializers.SerializerMethodField()
     referred_leads = serializers.SerializerMethodField()
 
     def get_referral_points(self, obj):
+        cache = getattr(obj, "_prefetched_objects_cache", {})
+        if "referred_leads" in cache:
+            return len(cache["referred_leads"])
         return obj.referred_leads.count()
 
     def get_referred_leads(self, obj):
-        leads = obj.referred_leads.all().order_by('-created_at')
+        cache = getattr(obj, "_prefetched_objects_cache", {})
+        if "referred_leads" in cache:
+            leads = sorted(
+                cache["referred_leads"],
+                key=lambda l: l.created_at.timestamp() if l.created_at else 0,
+                reverse=True,
+            )
+        else:
+            leads = obj.referred_leads.all().order_by('-created_at')
         return [
             {
                 'id': l.id,
@@ -192,24 +202,28 @@ class CustomerSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         raw_purchased = instance.product_purchased
         if raw_purchased and isinstance(raw_purchased, list):
-            from product_management.models import Product
+            prod_map = None
             resolved = []
             for item in raw_purchased:
                 if isinstance(item, dict):
                     p_name = item.get("product") or item.get("name") or item.get("product_name") or ""
                     p_str = str(p_name).strip()
                     if p_str.isdigit():
-                        p_obj = Product.objects.filter(id=int(p_str)).first()
-                        if p_obj:
+                        if prod_map is None:
+                            prod_map = get_product_name_map()
+                        resolved_name = prod_map.get(int(p_str))
+                        if resolved_name:
                             item_copy = dict(item)
-                            item_copy["product"] = p_obj.name
+                            item_copy["product"] = resolved_name
                             resolved.append(item_copy)
                     elif p_str:
                         resolved.append(item)
                 elif isinstance(item, (int, float)) or (isinstance(item, str) and str(item).strip().isdigit()):
-                    p_obj = Product.objects.filter(id=int(str(item).strip())).first()
-                    if p_obj:
-                        resolved.append({"product": p_obj.name, "value": None})
+                    if prod_map is None:
+                        prod_map = get_product_name_map()
+                    resolved_name = prod_map.get(int(str(item).strip()))
+                    if resolved_name:
+                        resolved.append({"product": resolved_name, "value": None})
                 elif isinstance(item, str) and item.strip() and not item.strip().isdigit():
                     resolved.append({"product": item.strip(), "value": None})
             data['product_purchased'] = resolved
@@ -408,22 +422,39 @@ class LeadSerializer(serializers.ModelSerializer):
     ready_to_send_quotation = serializers.SerializerMethodField()
 
     def get_ready_to_send_quotation(self, obj):
-        has_ready_followup = obj.followups.filter(ready_to_send_quotation=True).exists()
+        cache = getattr(obj, "_prefetched_objects_cache", {})
+        if "followups" in cache:
+            has_ready_followup = any(f.ready_to_send_quotation for f in cache["followups"])
+        else:
+            has_ready_followup = obj.followups.filter(ready_to_send_quotation=True).exists()
         if not has_ready_followup:
             return False
 
-        from quotation.models import Quotation
-
-        if obj.quotations.exists():
+        if "quotations" in cache:
+            if len(cache["quotations"]) > 0:
+                return False
+        elif obj.quotations.exists():
             return False
 
         if obj.mobile_number:
             digits = "".join(filter(str.isdigit, str(obj.mobile_number)))
             if digits:
-                for q in Quotation.objects.exclude(mobile_number__isnull=True).exclude(mobile_number=""):
-                    q_digits = "".join(filter(str.isdigit, str(q.mobile_number)))
-                    if q_digits and (q_digits == digits or (len(digits) >= 10 and len(q_digits) >= 10 and digits[-10:] == q_digits[-10:])):
-                        return False
+                mobile_digits_set = self.context.get("quotation_mobile_digits")
+                if mobile_digits_set is None:
+                    from quotation.models import Quotation
+                    raw_mobiles = Quotation.objects.exclude(mobile_number__isnull=True).exclude(mobile_number="").values_list("mobile_number", flat=True)
+                    mobile_digits_set = set()
+                    for m in raw_mobiles:
+                        qd = "".join(filter(str.isdigit, str(m)))
+                        if qd:
+                            mobile_digits_set.add(qd)
+                            if len(qd) >= 10:
+                                mobile_digits_set.add(qd[-10:])
+                    self.context["quotation_mobile_digits"] = mobile_digits_set
+
+                target_10 = digits[-10:] if len(digits) >= 10 else digits
+                if digits in mobile_digits_set or target_10 in mobile_digits_set:
+                    return False
 
         return True
 
@@ -598,9 +629,22 @@ class ProjectSerializer(serializers.ModelSerializer):
     amc_service_frequency = serializers.SerializerMethodField()
     amc_no_of_visits = serializers.SerializerMethodField()
 
+    def _get_latest_amc_contract(self, obj):
+        cache_attr = '_cached_latest_amc_contract'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        prefetched = getattr(obj, '_prefetched_objects_cache', None) or {}
+        if 'amc_contracts' in prefetched:
+            amcs = list(obj.amc_contracts.all())
+            latest = max(amcs, key=lambda a: a.id) if amcs else None
+        else:
+            latest = obj.amc_contracts.order_by('-id').first()
+        setattr(obj, cache_attr, latest)
+        return latest
+
     def get_has_amc(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts') and obj.amc_contracts.exists():
+            if hasattr(obj, 'amc_contracts') and self._get_latest_amc_contract(obj) is not None:
                 return True
         except Exception:
             pass
@@ -608,40 +652,36 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def get_amc_contract_number(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts'):
-                amc = obj.amc_contracts.order_by('-id').first()
-                if amc:
-                    return amc.contract_id
+            amc = self._get_latest_amc_contract(obj)
+            if amc:
+                return amc.contract_id
         except Exception:
             pass
         return None
 
     def get_amc_contract_id(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts'):
-                amc = obj.amc_contracts.order_by('-id').first()
-                if amc:
-                    return amc.id
+            amc = self._get_latest_amc_contract(obj)
+            if amc:
+                return amc.id
         except Exception:
             pass
         return None
 
     def get_amc_service_frequency(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts'):
-                amc = obj.amc_contracts.order_by('-id').first()
-                if amc:
-                    return amc.get_service_frequency_display() if hasattr(amc, 'get_service_frequency_display') else amc.service_frequency
+            amc = self._get_latest_amc_contract(obj)
+            if amc:
+                return amc.get_service_frequency_display() if hasattr(amc, 'get_service_frequency_display') else amc.service_frequency
         except Exception:
             pass
         return None
 
     def get_amc_no_of_visits(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts'):
-                amc = obj.amc_contracts.order_by('-id').first()
-                if amc:
-                    return amc.no_of_visits
+            amc = self._get_latest_amc_contract(obj)
+            if amc:
+                return amc.no_of_visits
         except Exception:
             pass
         return None

@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import status, viewsets, filters
 from rest_framework.exceptions import PermissionDenied
@@ -152,47 +152,67 @@ class CustomerDashboardView(APIView):
         customer = request.user.customer
         today = timezone.localdate()
 
-        sites_qs = SiteManagement.objects.filter(customer=customer).order_by("-id")
-        projects_qs = (
+        sites = list(SiteManagement.objects.filter(customer=customer).order_by("-id"))
+        projects = list(
             Project.objects.filter(customer=customer)
             .select_related("site", "project_executive")
             .prefetch_related("technicians", "amc_contracts")
             .order_by("-created_at")
         )
-        amcs_qs = (
+        amcs = list(
             AMCContract.objects.filter(customer=customer)
             .select_related("site", "project", "support_coordinator")
             .prefetch_related(
                 "cycles",
-                "visits__technicians",
+                "visits__project__site",
+                "visits__amc_contract__site",
+                "visits__cycle",
                 "visits__service_engineer",
+                "visits__technicians",
                 "visits__attachments",
                 "visits__technician_activities",
+                "visits__technician_activities__technician",
                 "project__technicians",
             )
             .order_by("-created_at")
         )
-        services_qs = (
+        services = list(
             AMCService.objects.filter(customer=customer)
             .select_related("site", "amc_contract", "project", "service_engineer")
-            .prefetch_related("technicians", "attachments", "technician_activities")
+            .prefetch_related(
+                "technicians",
+                "attachments",
+                "technician_activities",
+                "technician_activities__technician",
+            )
             .order_by("-service_date", "-created_at")
         )
-        visits_qs = (
+        visits = list(
             AMCVisit.objects.filter(customer=customer)
-            .select_related("cycle", "amc_contract", "project", "service_engineer")
-            .prefetch_related("technicians", "attachments", "technician_activities")
+            .select_related("cycle", "amc_contract", "amc_contract__site", "project", "project__site", "service_engineer")
+            .prefetch_related(
+                "technicians",
+                "attachments",
+                "technician_activities",
+                "technician_activities__technician",
+            )
             .order_by("visit_date", "visit_index")
         )
 
-        # Upcoming scheduled work (both AMC visits and single services)
+        # Upcoming scheduled work (both AMC visits and single services) derived in Python from prefetched lists
+        upcoming_services_objs = [
+            s for s in services if s.status not in (ServiceStatus.COMPLETED, ServiceStatus.CANCELLED)
+        ]
+        upcoming_visits_objs = [
+            v for v in visits if v.status not in (ServiceStatus.COMPLETED, ServiceStatus.CANCELLED)
+        ]
         upcoming_services = CustomerServiceReadOnlySerializer(
-            services_qs.exclude(status__in=[ServiceStatus.COMPLETED, ServiceStatus.CANCELLED]),
+            upcoming_services_objs,
             many=True,
             context={"request": request},
         ).data
         upcoming_visits = CustomerVisitReadOnlySerializer(
-            visits_qs.exclude(status__in=[ServiceStatus.COMPLETED, ServiceStatus.CANCELLED]),
+            upcoming_visits_objs,
             many=True,
             context={"request": request},
         ).data
@@ -201,17 +221,17 @@ class CustomerDashboardView(APIView):
             key=lambda x: str(x.get("service_date") or x.get("visit_date") or "9999-12-31"),
         )
 
-        completed_services_count = (
-            services_qs.filter(status=ServiceStatus.COMPLETED).count()
-            + visits_qs.filter(status=ServiceStatus.COMPLETED).count()
+        completed_services_only = sum(1 for s in services if s.status == ServiceStatus.COMPLETED)
+        total_amc_visits_completed = sum(1 for v in visits if v.status == ServiceStatus.COMPLETED)
+        active_amcs_count = sum(
+            1 for a in amcs if a.status in ("active", "expiring_soon", "renewed")
         )
-        total_services_count = services_qs.count() + visits_qs.count()
-        active_amcs_count = amcs_qs.filter(
-            status__in=["active", "expiring_soon", "renewed"]
-        ).count()
-
-        total_amc_visits_planned = sum((a.no_of_visits or 0) for a in amcs_qs)
-        total_amc_visits_completed = visits_qs.filter(status=ServiceStatus.COMPLETED).count()
+        total_amc_visits_planned = sum((a.no_of_visits or 0) for a in amcs)
+        active_projects_count = sum(1 for p in projects if p.project_stage != "handover")
+        ticket_stats = CustomerTicket.objects.filter(customer=customer).aggregate(
+            total=Count("id"),
+            open_cnt=Count("id", filter=Q(status__in=[TicketStatus.OPEN, TicketStatus.IN_PROGRESS])),
+        )
 
         return Response(
             {
@@ -219,33 +239,31 @@ class CustomerDashboardView(APIView):
                     customer, context={"request": request}
                 ).data,
                 "kpis": {
-                    "total_sites": sites_qs.count(),
-                    "total_projects": projects_qs.count(),
-                    "active_projects": projects_qs.exclude(project_stage="handover").count(),
-                    "total_amcs": amcs_qs.count(),
+                    "total_sites": len(sites),
+                    "total_projects": len(projects),
+                    "active_projects": active_projects_count,
+                    "total_amcs": len(amcs),
                     "active_amcs": active_amcs_count,
                     "total_amc_visits_planned": total_amc_visits_planned,
-                    "total_amc_visits_records": visits_qs.count(),
+                    "total_amc_visits_records": len(visits),
                     "total_amc_visits_completed": total_amc_visits_completed,
-                    "total_services": services_qs.count(),
-                    "completed_services": services_qs.filter(status=ServiceStatus.COMPLETED).count(),
+                    "total_services": len(services),
+                    "completed_services": completed_services_only,
                     "upcoming_services_count": len(upcoming_services),
-                    "total_tickets": CustomerTicket.objects.filter(customer=customer).count(),
-                    "open_tickets": CustomerTicket.objects.filter(
-                        customer=customer, status__in=[TicketStatus.OPEN, TicketStatus.IN_PROGRESS]
-                    ).count(),
+                    "total_tickets": ticket_stats["total"] or 0,
+                    "open_tickets": ticket_stats["open_cnt"] or 0,
                     "total_schedule_count": len(upcoming_schedule),
                     "today": str(today),
                 },
-                "sites": CustomerSiteReadOnlySerializer(sites_qs, many=True).data,
+                "sites": CustomerSiteReadOnlySerializer(sites, many=True).data,
                 "projects": CustomerProjectReadOnlySerializer(
-                    projects_qs, many=True, context={"request": request}
+                    projects, many=True, context={"request": request}
                 ).data,
                 "amcs": CustomerAMCReadOnlySerializer(
-                    amcs_qs, many=True, context={"request": request}
+                    amcs, many=True, context={"request": request}
                 ).data,
                 "services": CustomerServiceReadOnlySerializer(
-                    services_qs, many=True, context={"request": request}
+                    services, many=True, context={"request": request}
                 ).data,
                 "upcoming_schedule": upcoming_schedule,
             }
@@ -421,7 +439,15 @@ class AdminCustomerTicketViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Staff credentials required.")
         return (
             CustomerTicket.objects.all()
-            .select_related("customer", "site", "project", "amc_contract", "assigned_to")
+            .select_related(
+                "customer",
+                "customer__sales_executive",
+                "site",
+                "project",
+                "amc_contract",
+                "assigned_to",
+                "assigned_to__role",
+            )
             .order_by("-created_at")
         )
 

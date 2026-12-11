@@ -5,6 +5,7 @@ import { RxCross2 } from "react-icons/rx";
 import { MapPin, ExternalLink } from "lucide-react";
 import { useUserRole } from "../../hooks/useAuth";
 import LocationPickerModal from "../common/LocationPickerModal";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 
 export default function AddAMCContractForm({
   open,
@@ -95,7 +96,7 @@ export default function AddAMCContractForm({
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
 
-    fetch(`${CUSTOMER_API_URL}?limit=1000`, { headers })
+    fetch(`${CUSTOMER_API_URL}?limit=100`, { headers })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
@@ -103,7 +104,7 @@ export default function AddAMCContractForm({
       })
       .catch(() => setCustomers([]));
 
-    fetch(`${PRODUCT_API_URL}?limit=1000`, { headers })
+    fetch(`${PRODUCT_API_URL}?limit=100`, { headers })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
@@ -645,20 +646,77 @@ export default function AddAMCContractForm({
                 <label className="block text-xs font-semibold text-slate-600">
                   Customer <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <AsyncSearchSelect
                   name="customer"
+                  endpoint={CUSTOMER_API_URL}
+                  token={token}
                   value={formData.customer}
-                  onChange={handleChange}
+                  initialOptions={customers}
+                  mapOption={(c) => ({
+                    value: c.id,
+                    label: `${c.company_name || c.name} (${c.customer_code || `#${c.id}`})`,
+                    raw: c,
+                  })}
+                  selectedOptionFallback={
+                    initialCustomer && String(initialCustomer.id) === String(formData.customer)
+                      ? {
+                          value: initialCustomer.id,
+                          label: `${initialCustomer.company_name || initialCustomer.name} (${
+                            initialCustomer.customer_code || `#${initialCustomer.id}`
+                          })`,
+                          raw: initialCustomer,
+                        }
+                      : amcContract?.customer_details &&
+                        String(amcContract.customer_details.id) === String(formData.customer)
+                      ? {
+                          value: amcContract.customer_details.id,
+                          label: `${amcContract.customer_details.company_name || amcContract.customer_details.name} (${
+                            amcContract.customer_details.customer_code || `#${amcContract.customer_details.id}`
+                          })`,
+                          raw: amcContract.customer_details,
+                        }
+                      : null
+                  }
+                  onChange={(opt) => {
+                    const val = opt ? opt.value : "";
+                    const foundCust =
+                      opt?.raw || customers.find((c) => String(c.id) === String(val));
+                    if (val && foundCust) {
+                      setFormData((prev) => ({
+                        ...prev,
+                        customer: val,
+                        site: "",
+                        support_coordinator:
+                          prev.support_coordinator ||
+                          foundCust.sales_executive ||
+                          foundCust.sales_executive_details?.id ||
+                          "",
+                        annual_value:
+                          prev.annual_value !== "0"
+                            ? prev.annual_value
+                            : foundCust.project_value
+                            ? String(foundCust.project_value)
+                            : "0",
+                        start_date: prev.start_date || foundCust.amc_start_date || "",
+                        end_date: prev.end_date || foundCust.amc_end_date || "",
+                        site_address:
+                          prev.site_address ||
+                          [
+                            foundCust.billing_address || foundCust.address,
+                            foundCust.city,
+                            foundCust.state,
+                            foundCust.pin_code || foundCust.pincode,
+                          ]
+                            .filter(Boolean)
+                            .join(", "),
+                      }));
+                    } else {
+                      setFormData((prev) => ({ ...prev, customer: val, site: "" }));
+                    }
+                  }}
+                  placeholder="Search & select customer..."
                   required
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px] cursor-pointer"
-                >
-                  <option value="">Select Customer</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.company_name || c.name} ({c.customer_code || `#${c.id}`})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               {/* Customer Site */}

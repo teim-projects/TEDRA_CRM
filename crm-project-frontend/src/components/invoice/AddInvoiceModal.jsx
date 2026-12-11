@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import Swal from "sweetalert2";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 
 // Live Indian Currency Number to Words Converter
 function numberToIndianWords(amount) {
@@ -332,8 +333,8 @@ export default function AddInvoiceModal({
       fetchNextInvoiceNumber();
     }
 
-    // 2. Projects
-    api.get("lead/projects/?limit=1000")
+    // 2. Projects (lightweight initial fetch; AsyncSearchSelect handles server ?search=&limit=50)
+    api.get("lead/projects/?limit=100")
       .then((res) => {
         if (!isMounted) return;
         const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
@@ -342,14 +343,14 @@ export default function AddInvoiceModal({
       .catch((e) => console.warn("Projects fetch error:", e));
 
     // 3. AMC Contracts (with cycles & renewal details)
-    api.get("lead/amc/contracts/?limit=1000")
+    api.get("lead/amc/contracts/?limit=100")
       .then((res) => {
         if (!isMounted) return;
         const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
         setAmcList(list);
       })
       .catch(() => {
-        api.get("amc/contracts/?limit=1000")
+        api.get("amc/contracts/?limit=100")
           .then((r2) => {
             if (!isMounted) return;
             const l2 = Array.isArray(r2.data) ? r2.data : r2.data?.results || [];
@@ -360,8 +361,8 @@ export default function AddInvoiceModal({
 
     // 4. Services (single services & scheduled/breakdown visits)
     Promise.allSettled([
-      api.get("amc/services/?limit=1000"),
-      api.get("amc/visits/?limit=1000"),
+      api.get("amc/services/?limit=100"),
+      api.get("amc/visits/?limit=100"),
     ]).then(([srvRes, visRes]) => {
       if (!isMounted) return;
       const singleList =
@@ -389,7 +390,7 @@ export default function AddInvoiceModal({
     });
 
     // 5. Customers
-    api.get("lead/customer/?limit=1000")
+    api.get("lead/customer/?limit=100")
       .then((res) => {
         if (!isMounted) return;
         const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
@@ -416,7 +417,7 @@ export default function AddInvoiceModal({
       .catch((e) => console.warn("Billing details error:", e));
 
     // 7. Products catalog
-    api.get("product/products/?limit=1000")
+    api.get("product/products/?limit=100")
       .then((res) => {
         if (!isMounted) return;
         const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
@@ -555,15 +556,18 @@ export default function AddInvoiceModal({
   };
 
   // AUTO-POPULATION: Project Selection
-  const handleProjectSelect = (projId) => {
+  const handleProjectSelect = (projId, projObj = null) => {
     setSelectedProjectId(projId);
     if (!projId) {
       setActiveProjectInfo(null);
       return;
     }
 
-    const proj = projectsList.find((p) => String(p.id) === String(projId));
+    const proj = projObj || projectsList.find((p) => String(p.id) === String(projId));
     if (!proj) return;
+    if (projObj && !projectsList.some((p) => String(p.id) === String(projObj.id))) {
+      setProjectsList((prev) => [projObj, ...prev]);
+    }
 
     const cust = proj.customer_details || {};
     const company = cust.name || cust.company_name || proj.customer_name || "";
@@ -684,12 +688,62 @@ export default function AddInvoiceModal({
   };
 
   // AUTO-POPULATION: AMC Contract & Renewal Cycle Selection
-  const handleAmcContractSelect = (contractId) => {
+  const handleAmcContractSelect = (contractId, contractObj = null) => {
     if (!contractId) {
       handleAmcSelect("");
       return;
     }
+    if (contractObj && !amcList.some((c) => String(c.id) === String(contractObj.id))) {
+      setAmcList((prev) => [contractObj, ...prev]);
+    }
     const contractCycles = amcSelectOptions.filter((o) => String(o.contractId) === String(contractId));
+    if (contractCycles.length === 0 && contractObj) {
+      const custName =
+        contractObj.customer_details?.name ||
+        contractObj.customer_details?.company_name ||
+        contractObj.customer_name ||
+        "Customer";
+      const prodName = contractObj.product || "Car Parking System";
+      const cycles = Array.isArray(contractObj.cycles) ? contractObj.cycles : [];
+      const firstCyc = cycles.find((c) => c.status === "active" || c.status === "expiring_soon") || cycles[0];
+      const syntheticOpt = firstCyc
+        ? {
+            key: `${contractObj.id}__${firstCyc.id}`,
+            contractId: contractObj.id,
+            cycleId: firstCyc.id,
+            contractCode: contractObj.contract_id || `AMC-${contractObj.id}`,
+            custName,
+            product: prodName,
+            startDate: firstCyc.start_date || contractObj.start_date || "",
+            endDate: firstCyc.end_date || contractObj.end_date || "",
+            noOfVisits: firstCyc.no_of_visits || contractObj.no_of_visits || 4,
+            frequency: firstCyc.service_frequency_display || firstCyc.service_frequency || contractObj.service_frequency || "Quarterly",
+            annualValue: parseFloat(firstCyc.annual_value || contractObj.annual_value || 0),
+            cycleNumber: firstCyc.cycle_number,
+            cycleLabel: firstCyc.cycle_number > 1 ? `Renewal Cycle #${firstCyc.cycle_number}` : `Initial Cycle #${firstCyc.cycle_number}`,
+            status: firstCyc.status || contractObj.status,
+            isRenewal: firstCyc.cycle_number > 1,
+          }
+        : {
+            key: `${contractObj.id}`,
+            contractId: contractObj.id,
+            cycleId: null,
+            contractCode: contractObj.contract_id || `AMC-${contractObj.id}`,
+            custName,
+            product: prodName,
+            startDate: contractObj.start_date || "",
+            endDate: contractObj.end_date || "",
+            noOfVisits: contractObj.no_of_visits || 4,
+            frequency: contractObj.service_frequency_display || contractObj.service_frequency || "Quarterly",
+            annualValue: parseFloat(contractObj.annual_value || contractObj.contract_amount || 0),
+            cycleNumber: 1,
+            cycleLabel: "Initial Contract",
+            status: contractObj.status || "active",
+            isRenewal: false,
+          };
+      handleAmcSelect(syntheticOpt.key, syntheticOpt, contractObj);
+      return;
+    }
     if (contractCycles.length === 0) {
       handleAmcSelect("");
       return;
@@ -701,7 +755,7 @@ export default function AddInvoiceModal({
   };
 
   // AUTO-POPULATION: AMC Selection (including renewed cycles & start/end dates, visits, frequency)
-  const handleAmcSelect = (selectedKey) => {
+  const handleAmcSelect = (selectedKey, optOverride = null, contractOverride = null) => {
     setSelectedAmcKey(selectedKey);
     if (!selectedKey) {
       setSelectedAmcId("");
@@ -709,13 +763,13 @@ export default function AddInvoiceModal({
       return;
     }
 
-    const opt = amcSelectOptions.find((o) => o.key === selectedKey);
+    const opt = optOverride || amcSelectOptions.find((o) => o.key === selectedKey);
     if (!opt) return;
 
     setSelectedAmcId(String(opt.contractId));
     setActiveAmcInfo(opt);
 
-    const contract = amcList.find((c) => String(c.id) === String(opt.contractId));
+    const contract = contractOverride || amcList.find((c) => String(c.id) === String(opt.contractId));
     const cust = contract?.customer_details || {};
     const company = cust.name || cust.company_name || opt.custName || "";
     const contactPerson = cust.contact_person || "";
@@ -777,15 +831,18 @@ export default function AddInvoiceModal({
   };
 
   // AUTO-POPULATION: Service Selection (with equipment/product details)
-  const handleServiceSelect = (srvId) => {
+  const handleServiceSelect = (srvId, srvObj = null) => {
     setSelectedServiceId(srvId);
     if (!srvId) {
       setActiveServiceInfo(null);
       return;
     }
 
-    const srv = servicesList.find((s) => String(s.id) === String(srvId));
+    const srv = srvObj || servicesList.find((s) => String(s.id) === String(srvId));
     if (!srv) return;
+    if (srvObj && !servicesList.some((s) => String(s.id) === String(srvObj.id))) {
+      setServicesList((prev) => [srvObj, ...prev]);
+    }
 
     const cust = srv.customer_details || {};
     const company = cust.name || cust.company_name || srv.customer_name || "";
@@ -861,12 +918,15 @@ export default function AddInvoiceModal({
   };
 
   // AUTO-POPULATION: Direct Customer Selection
-  const handleCustomerSelect = (custId) => {
+  const handleCustomerSelect = (custId, custObj = null) => {
     setSelectedCustomerId(custId);
     if (!custId) return;
 
-    const cust = customersList.find((c) => String(c.id) === String(custId));
+    const cust = custObj || customersList.find((c) => String(c.id) === String(custId));
     if (!cust) return;
+    if (custObj && !customersList.some((c) => String(c.id) === String(custObj.id))) {
+      setCustomersList((prev) => [custObj, ...prev]);
+    }
 
     const company = cust.name || cust.company_name || "";
     const contactPerson = cust.contact_person || "";
@@ -1246,22 +1306,24 @@ export default function AddInvoiceModal({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Select Project <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <AsyncSearchSelect
+                      endpoint={`${BASE_API.replace(/\/$/, "")}/lead/projects/`}
                       value={selectedProjectId}
-                      onChange={(e) => handleProjectSelect(e.target.value)}
-                      className="w-full text-xs font-medium border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
-                    >
-                      <option value="">-- Choose Project ({projectsList.length} available) --</option>
-                      {projectsList.map((p) => {
+                      initialOptions={projectsList}
+                      mapOption={(p) => {
                         const custName = p.customer_details?.name || p.customer_details?.company_name || p.customer_name || "Customer";
-                        const prod = Array.isArray(p.product) ? p.product.join(", ") : p.product || "Water Plant";
-                        return (
-                          <option key={p.id} value={p.id}>
-                            {p.project_code || `PRJ-${p.id}`} • {custName} — {prod} (₹{parseFloat(p.project_value || 0).toLocaleString()})
-                          </option>
-                        );
-                      })}
-                    </select>
+                        const prod = Array.isArray(p.product) ? p.product.join(", ") : p.product || "Parking System";
+                        return {
+                          value: p.id,
+                          label: `${p.project_code || `PRJ-${p.id}`} • ${custName} — ${prod} (₹${parseFloat(p.project_value || 0).toLocaleString()})`,
+                          raw: p,
+                        };
+                      }}
+                      onChange={(opt) => handleProjectSelect(opt ? opt.value : "", opt?.raw || null)}
+                      placeholder={`-- Search Project (${projectsList.length} loaded) --`}
+                      isClearable
+                      className="text-xs"
+                    />
 
                     {/* Active Project Details Card */}
                     {activeProjectInfo && (
@@ -1293,18 +1355,28 @@ export default function AddInvoiceModal({
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Select AMC Contract <span className="text-red-500">*</span>
                       </label>
-                      <select
+                      <AsyncSearchSelect
+                        endpoint={`${BASE_API.replace(/\/$/, "")}/lead/amc/contracts/`}
                         value={selectedAmcId}
-                        onChange={(e) => handleAmcContractSelect(e.target.value)}
-                        className="w-full text-xs font-medium border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
-                      >
-                        <option value="">-- Choose AMC Contract ({amcContractOptions.length} available) --</option>
-                        {amcContractOptions.map((c) => (
-                          <option key={c.contractId} value={c.contractId}>
-                            {c.displayLabel}
-                          </option>
-                        ))}
-                      </select>
+                        initialOptions={amcList}
+                        mapOption={(c) => {
+                          const custName = c.customer_details?.name || c.customer_details?.company_name || c.customer_name || "Customer";
+                          const prodName = c.product || "Car Parking System";
+                          const contractCode = c.contract_id || `AMC-${c.id}`;
+                          const annualVal = parseFloat(c.annual_value || c.contract_amount || 0);
+                          const cycLen = Array.isArray(c.cycles) ? c.cycles.length : 0;
+                          const renewalTag = cycLen > 1 ? ` [Renewals: ${cycLen} Terms]` : "";
+                          return {
+                            value: String(c.id),
+                            label: `${contractCode} • ${custName} — ${prodName} (₹${annualVal.toLocaleString("en-IN")})${renewalTag}`,
+                            raw: c,
+                          };
+                        }}
+                        onChange={(opt) => handleAmcContractSelect(opt ? opt.value : "", opt?.raw || null)}
+                        placeholder={`-- Search AMC Contract (${amcContractOptions.length} loaded) --`}
+                        isClearable
+                        className="text-xs"
+                      />
                     </div>
 
                     {selectedAmcId && selectedContractCycles.length > 0 && (
@@ -1380,18 +1452,24 @@ export default function AddInvoiceModal({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Select Service Record / Visit <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <AsyncSearchSelect
+                      endpoint={`${BASE_API.replace(/\/$/, "")}/amc/services/`}
                       value={selectedServiceId}
-                      onChange={(e) => handleServiceSelect(e.target.value)}
-                      className="w-full text-xs font-medium border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
-                    >
-                      <option value="">-- Choose Service / Visit ({servicesList.length} available) --</option>
-                      {servicesList.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.display_label || `${s.service_number || s.visit_number || `SRV-${s.id}`} • ${s.customer_details?.name || 'Customer'}`}
-                        </option>
-                      ))}
-                    </select>
+                      initialOptions={servicesList}
+                      mapOption={(s) => ({
+                        value: s.id,
+                        label:
+                          s.display_label ||
+                          `${s.service_number || s.visit_number || `SRV-${s.id}`} • ${
+                            s.customer_details?.name || s.customer_name || "Customer"
+                          }`,
+                        raw: s,
+                      })}
+                      onChange={(opt) => handleServiceSelect(opt ? opt.value : "", opt?.raw || null)}
+                      placeholder={`-- Search Service / Visit (${servicesList.length} loaded) --`}
+                      isClearable
+                      className="text-xs"
+                    />
 
                     {/* Active Service Job Details Card */}
                     {activeServiceInfo && (
@@ -1422,18 +1500,20 @@ export default function AddInvoiceModal({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Select Existing Customer (Optional)
                     </label>
-                    <select
+                    <AsyncSearchSelect
+                      endpoint={`${BASE_API.replace(/\/$/, "")}/lead/customer/`}
                       value={selectedCustomerId}
-                      onChange={(e) => handleCustomerSelect(e.target.value)}
-                      className="w-full text-xs font-medium border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
-                    >
-                      <option value="">-- Choose Customer ({customersList.length} available) --</option>
-                      {customersList.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.customer_code ? `${c.customer_code} • ` : ""}{c.name || c.company_name} ({c.city || "India"})
-                        </option>
-                      ))}
-                    </select>
+                      initialOptions={customersList}
+                      mapOption={(c) => ({
+                        value: c.id,
+                        label: `${c.customer_code ? `${c.customer_code} • ` : ""}${c.name || c.company_name} (${c.city || "India"})`,
+                        raw: c,
+                      })}
+                      onChange={(opt) => handleCustomerSelect(opt ? opt.value : "", opt?.raw || null)}
+                      placeholder={`-- Search Customer (${customersList.length} loaded) --`}
+                      isClearable
+                      className="text-xs"
+                    />
                   </div>
                 )}
               </div>

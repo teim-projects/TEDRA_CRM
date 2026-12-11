@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getValidAccessToken, getTokenPayload, clearAuthSession } from '../utils/authUtils';
+import { getValidAccessToken, fetchUserProfileDeduped } from '../utils/authUtils';
 
 const SYSTEM_MODULE_KEYS = [
   "dashboard",
@@ -60,6 +60,7 @@ export function useUserRole(baseApi) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const token = getValidAccessToken();
     if (!token) {
       setUserInfo(null);
@@ -69,38 +70,24 @@ export function useUserRole(baseApi) {
     }
 
     if (!userInfo) setIsLoading(true);
-    const tokenPayload = getTokenPayload(token);
-    const meEndpoint = tokenPayload?.user_type === "customer"
-      ? `${baseApi}/api/customer/me/`
-      : `${baseApi}/auth/me/`;
-
-    fetch(meEndpoint, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then(res => {
-        if (res.status === 401) {
-          clearAuthSession();
-          throw new Error("Unauthorized");
-        }
-        if (!res.ok) throw new Error("Failed to fetch user");
-        return res.json();
-      })
-      .then(data => {
+    fetchUserProfileDeduped(baseApi)
+      .then((data) => {
+        if (!active) return;
         setUserInfo(data);
-        try {
-          localStorage.setItem("crm_user_info", JSON.stringify(data));
-        } catch (e) {
-          console.warn("Could not cache user info:", e);
-        }
       })
-      .catch(err => {
+      .catch((err) => {
+        if (!active) return;
         console.error("Failed to fetch user profile:", err);
         setUserInfo(null);
         localStorage.removeItem("crm_user_info");
       })
       .finally(() => {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, [baseApi, trigger]);
 
   const userRole = userInfo?.role || (userInfo?.is_superuser ? { id: 1, name: "admin" } : null);

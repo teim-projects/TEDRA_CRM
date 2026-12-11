@@ -154,10 +154,26 @@ class QuotationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = Quotation.objects.all().select_related('lead').prefetch_related(
-            'versions',
-            'versions__items'
-        ).order_by('-created_at')
+        qs = (
+            Quotation.objects.select_related(
+                'lead',
+                'lead__assigned_executive',
+                'lead__assigned_executive__role',
+                'lead__created_by',
+                'lead__created_by__role',
+                'billing_detail',
+                'billing_detail__created_by',
+                'billing_detail__created_by__role',
+                'created_by',
+                'created_by__role',
+            )
+            .prefetch_related(
+                'versions',
+                'versions__items',
+                'versions__created_by',
+            )
+            .order_by('-created_at')
+        )
         if not is_admin_or_subadmin(user):
             qs = qs.filter(
                 Q(created_by=user) |

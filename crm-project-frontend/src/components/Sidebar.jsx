@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -12,10 +12,11 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useUserRole } from "../hooks/useAuth";
 import { getBaseApiUrl } from "../utils/apiConfig";
-import { getValidAccessToken, getTokenPayload, clearAuthSession } from "../utils/authUtils";
-import NotificationDrawer from "./NotificationDrawer";
-import ChatbotAssistant from "./chatbot/ChatbotAssistant";
+import { getValidAccessToken, getTokenPayload, clearAuthSession, fetchUserProfileDeduped } from "../utils/authUtils";
 import { Sparkles, SquareParking } from "lucide-react";
+
+const NotificationDrawer = lazy(() => import("./NotificationDrawer"));
+const ChatbotAssistant = lazy(() => import("./chatbot/ChatbotAssistant"));
 
 const baseApi = getBaseApiUrl();
 
@@ -485,19 +486,23 @@ export default function Sidebar({ children }) {
 
       {/* NOTIFICATION DRAWER - SLIDES IN FROM RIGHT */}
       {!isCustomer && (
-        <NotificationDrawer
-          isOpen={isNotificationOpen}
-          onClose={() => setIsNotificationOpen(false)}
-          onUnreadCountChange={setUnreadNotifCount}
-        />
+        <Suspense fallback={null}>
+          <NotificationDrawer
+            isOpen={isNotificationOpen}
+            onClose={() => setIsNotificationOpen(false)}
+            onUnreadCountChange={setUnreadNotifCount}
+          />
+        </Suspense>
       )}
 
       {/* AI CHATBOT ASSISTANT - DRAGGABLE ANYWHERE */}
-      {!isCustomer && (
-        <ChatbotAssistant
-          isOpen={isChatbotOpen}
-          onClose={() => setIsChatbotOpen(false)}
-        />
+      {!isCustomer && isChatbotOpen && (
+        <Suspense fallback={null}>
+          <ChatbotAssistant
+            isOpen={isChatbotOpen}
+            onClose={() => setIsChatbotOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -537,24 +542,16 @@ const Navbar = ({
     if (!token) return setIsAuthenticated(false);
 
     try {
-      const payload = getTokenPayload(token);
-      const authCheckUrl = payload?.user_type === "customer"
-        ? `${baseApi}/api/customer/me/`
-        : `${baseApi}/auth/dj-rest-auth/user/`;
-
-      const res = await fetch(
-        authCheckUrl,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (res.ok) {
-        setIsAuthenticated(true);
-      } else if (res.status === 401) {
-        handleLogout();
-      }
+      await fetchUserProfileDeduped(baseApi);
+      setIsAuthenticated(true);
     } catch (e) {
-      console.warn("Session check temporary failure:", e);
+      if (e?.status === 401) {
+        handleLogout();
+      } else {
+        console.warn("Session check temporary failure:", e);
+      }
     }
-  }, [handleLogout]);
+  }, [baseApi, handleLogout]);
 
   useEffect(() => {
     const publicPaths = ["/login", "/register"];

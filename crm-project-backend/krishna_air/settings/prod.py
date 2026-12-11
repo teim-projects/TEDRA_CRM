@@ -4,8 +4,8 @@ import os
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = [
-    "norafashion.tech",
-    "www.norafashion.tech",
+    "crm.tedraauto.com",
+    "www.crm.tedraauto.com",
     "91.99.119.240",
     "localhost",
     "127.0.0.1",
@@ -19,10 +19,10 @@ if env_allowed:
             ALLOWED_HOSTS.append(h)
 
 CSRF_TRUSTED_ORIGINS = [
-    "https://norafashion.tech",
-    "https://www.norafashion.tech",
-    "http://norafashion.tech",
-    "http://www.norafashion.tech",
+    "https://crm.tedraauto.com",
+    "https://www.crm.tedraauto.com",
+    "http://crm.tedraauto.com",
+    "http://www.crm.tedraauto.com",
     "http://91.99.119.240",
     "https://91.99.119.240",
     "http://localhost:5173",
@@ -39,10 +39,10 @@ if env_csrf:
             CSRF_TRUSTED_ORIGINS.append(origin)
 
 CORS_ALLOWED_ORIGINS = [
-    "https://norafashion.tech",
-    "https://www.norafashion.tech",
-    "http://norafashion.tech",
-    "http://www.norafashion.tech",
+    "https://crm.tedraauto.com",
+    "https://www.crm.tedraauto.com",
+    "http://crm.tedraauto.com",
+    "http://www.crm.tedraauto.com",
     "http://91.99.119.240",
     "https://91.99.119.240",
     "http://localhost:5173",
@@ -64,11 +64,13 @@ CORS_ALLOW_CREDENTIALS = True
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
-        "NAME": os.getenv("DB_NAME", "ds_aqua"),
+        "NAME": os.getenv("DB_NAME", "tedra_crm"),
         "USER": os.getenv("DB_USER", "root"),
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "3306"),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
             "charset": "utf8mb4",
             "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",

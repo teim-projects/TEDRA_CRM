@@ -17,7 +17,16 @@ logger = logging.getLogger(__name__)
 
 class InvoiceViewSet(viewsets.ModelViewSet):
     queryset = Invoice.objects.all().prefetch_related('items').select_related(
-        'project', 'amc_contract', 'service', 'customer', 'billing_detail'
+        'project',
+        'project__customer',
+        'amc_contract',
+        'service',
+        'customer',
+        'customer__sales_executive',
+        'billing_detail',
+        'billing_detail__created_by',
+        'created_by',
+        'created_by__role',
     ).order_by('-id')
     serializer_class = InvoiceSerializer
     permission_classes = [IsAuthenticated]
@@ -72,33 +81,31 @@ class InvoiceViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='summary')
     def summary(self, request):
-        """Returns KPI metrics for invoices"""
-        total_invoices = Invoice.objects.count()
+        """Returns KPI metrics for invoices in a single aggregate query"""
         aggregates = Invoice.objects.aggregate(
+            total_invoices=Count('id'),
             total_billed=Sum('grand_total'),
             total_received=Sum('received_amount'),
             total_balance=Sum('balance_amount'),
+            paid_count=Count('id', filter=Q(status='PAID')),
+            unpaid_count=Count('id', filter=Q(status='UNPAID')),
+            partially_paid_count=Count('id', filter=Q(status='PARTIALLY_PAID')),
+            project_invoices_count=Count('id', filter=Q(invoice_type='PROJECT')),
+            amc_invoices_count=Count('id', filter=Q(invoice_type='AMC')),
+            service_invoices_count=Count('id', filter=Q(invoice_type='SERVICE')),
         )
 
-        paid_count = Invoice.objects.filter(status='PAID').count()
-        unpaid_count = Invoice.objects.filter(status='UNPAID').count()
-        partially_paid_count = Invoice.objects.filter(status='PARTIALLY_PAID').count()
-
-        project_invoices_count = Invoice.objects.filter(invoice_type='PROJECT').count()
-        amc_invoices_count = Invoice.objects.filter(invoice_type='AMC').count()
-        service_invoices_count = Invoice.objects.filter(invoice_type='SERVICE').count()
-
         return Response({
-            'total_invoices': total_invoices,
+            'total_invoices': aggregates['total_invoices'] or 0,
             'total_billed': float(aggregates['total_billed'] or 0),
             'total_received': float(aggregates['total_received'] or 0),
             'total_balance': float(aggregates['total_balance'] or 0),
-            'paid_count': paid_count,
-            'unpaid_count': unpaid_count,
-            'partially_paid_count': partially_paid_count,
-            'project_invoices_count': project_invoices_count,
-            'amc_invoices_count': amc_invoices_count,
-            'service_invoices_count': service_invoices_count,
+            'paid_count': aggregates['paid_count'] or 0,
+            'unpaid_count': aggregates['unpaid_count'] or 0,
+            'partially_paid_count': aggregates['partially_paid_count'] or 0,
+            'project_invoices_count': aggregates['project_invoices_count'] or 0,
+            'amc_invoices_count': aggregates['amc_invoices_count'] or 0,
+            'service_invoices_count': aggregates['service_invoices_count'] or 0,
         })
 
     @action(detail=False, methods=['get'], url_path='next-number')

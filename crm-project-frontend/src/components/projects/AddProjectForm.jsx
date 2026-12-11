@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import Swal from "sweetalert2";
 import Select from "react-select";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import { MdClose } from "react-icons/md";
 import { useUserRole } from "../../hooks/useAuth";
 
@@ -82,7 +83,7 @@ export default function AddProjectForm({
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
 
-    fetch(`${CUSTOMER_API_URL}?limit=1000`, { headers })
+    fetch(`${CUSTOMER_API_URL}?limit=100`, { headers })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
@@ -90,7 +91,7 @@ export default function AddProjectForm({
       })
       .catch(() => setCustomers([]));
 
-    fetch(`${PRODUCT_API_URL}?limit=1000`, { headers })
+    fetch(`${PRODUCT_API_URL}?limit=100`, { headers })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
@@ -381,21 +382,80 @@ export default function AddProjectForm({
               <label className="block text-xs font-semibold text-slate-600">
                 Customer <span className="text-rose-500">*</span>
               </label>
-              <select
+              <AsyncSearchSelect
                 name="customer"
+                endpoint={CUSTOMER_API_URL}
+                token={token}
                 value={formData.customer}
-                onChange={handleChange}
-                disabled={!!initialCustomer || !!initialSite}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white h-[38px] disabled:bg-slate-50"
+                initialOptions={customers}
+                mapOption={(c) => ({
+                  value: c.id,
+                  label: `${c.company_name || c.name} (${c.customer_code || `#${c.id}`})`,
+                  raw: c,
+                })}
+                selectedOptionFallback={
+                  initialCustomer && String(initialCustomer.id) === String(formData.customer)
+                    ? {
+                      value: initialCustomer.id,
+                      label: `${initialCustomer.company_name || initialCustomer.name} (${initialCustomer.customer_code || `#${initialCustomer.id}`
+                        })`,
+                      raw: initialCustomer,
+                    }
+                    : project?.customer_details &&
+                      String(project.customer_details.id) === String(formData.customer)
+                      ? {
+                        value: project.customer_details.id,
+                        label: `${project.customer_details.company_name || project.customer_details.name} (${project.customer_details.customer_code || `#${project.customer_details.id}`
+                          })`,
+                        raw: project.customer_details,
+                      }
+                      : null
+                }
+                onChange={(opt) => {
+                  const val = opt ? opt.value : "";
+                  const foundCustomer =
+                    opt?.raw || customers.find((c) => String(c.id) === String(val));
+                  if (val && foundCustomer) {
+                    setFormData((prev) => ({
+                      ...prev,
+                      customer: val,
+                      site: "",
+                      project_executive:
+                        prev.project_executive ||
+                        foundCustomer.sales_executive ||
+                        foundCustomer.sales_executive_details?.id ||
+                        "",
+                      project_value:
+                        prev.project_value ||
+                        (foundCustomer.project_value ? String(foundCustomer.project_value) : ""),
+                      project_scope_requirements:
+                        prev.project_scope_requirements ||
+                        foundCustomer.remarks ||
+                        foundCustomer.requirement_details ||
+                        "",
+                    }));
+                    if (
+                      !selectedProduct &&
+                      (foundCustomer.product_purchased || foundCustomer.product_purchased_list)
+                    ) {
+                      const prods =
+                        foundCustomer.product_purchased || foundCustomer.product_purchased_list;
+                      const firstItem = Array.isArray(prods) ? prods[0] : prods;
+                      const firstProd =
+                        typeof firstItem === "object" && firstItem !== null
+                          ? firstItem.product || firstItem.name || ""
+                          : String(firstItem || "");
+                      setSelectedProduct(firstProd);
+                    }
+                  } else {
+                    setFormData((prev) => ({ ...prev, customer: val, site: "" }));
+                  }
+                }}
+                isDisabled={!!initialCustomer || !!initialSite}
+                placeholder="Search & select customer..."
+                isClearable={!initialCustomer && !initialSite}
                 required
-              >
-                <option value="">Select Customer</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company_name || c.name} ({c.customer_code || `#${c.id}`})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="space-y-1">
@@ -441,10 +501,10 @@ export default function AddProjectForm({
                   {loadingSites
                     ? "Loading sites..."
                     : customerSites.length > 0
-                    ? "Select Site (Optional)"
-                    : formData.customer
-                    ? "No sites registered for customer"
-                    : "Select a customer first"}
+                      ? "Select Site (Optional)"
+                      : formData.customer
+                        ? "No sites registered for customer"
+                        : "Select a customer first"}
                 </option>
                 {customerSites.map((s) => (
                   <option key={s.id} value={s.id}>

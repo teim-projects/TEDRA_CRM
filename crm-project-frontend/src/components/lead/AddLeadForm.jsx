@@ -6,6 +6,7 @@ import { promptAndConvertLeadToCustomer } from "../../utils/leadConversion";
 import { isTechnicianRole, mapNonTechnicianStaffOptions } from "../../utils/staffUtils";
 import { State, City } from "country-state-city";
 import Select from "react-select";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import {
   MdAdd,
   MdDelete,
@@ -120,7 +121,8 @@ export default function AddLeadForm({
   const BASE_API = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
   const API_URL = `${BASE_API}/lead/lead/`;
   const PRODUCT_API_URL = `${BASE_API}/product/products/`;
-  const CUSTOMER_API_URL = `${BASE_API}/lead/customer/?limit=1000`;
+  const CUSTOMER_SEARCH_URL = `${BASE_API}/lead/customer/`;
+  const CUSTOMER_API_URL = `${BASE_API}/lead/customer/?limit=100`;
   const STAFF_API_URL = `${BASE_API}/auth/staff/all/?exclude_technician=true`;
   const SITE_API_URL = `${BASE_API}/api/site/`;
 
@@ -1366,12 +1368,32 @@ export default function AddLeadForm({
                       <label className="block text-xs font-semibold text-slate-600">
                         Referred By Customer *
                       </label>
-                      <Select
-                        options={customerOptions}
-                        value={
-                          customerOptions.find(
-                            (opt) => String(opt.value) === String(formData.referred_by_customer)
-                          ) || null
+                      <AsyncSearchSelect
+                        endpoint={CUSTOMER_SEARCH_URL}
+                        token={authToken}
+                        value={formData.referred_by_customer}
+                        initialOptions={customers}
+                        mapOption={(c) => ({
+                          value: c.id,
+                          label: `${c.name || "Unnamed"}${c.customer_code ? ` (${c.customer_code})` : ""}${
+                            c.contact_number ? ` - ${c.contact_number}` : ""
+                          }`,
+                          raw: c,
+                        })}
+                        selectedOptionFallback={
+                          lead?.referred_by_customer_details
+                            ? {
+                                value: lead.referred_by_customer_details.id,
+                                label: `${lead.referred_by_customer_details.name || "Unnamed"}${
+                                  lead.referred_by_customer_details.customer_code
+                                    ? ` (${lead.referred_by_customer_details.customer_code})`
+                                    : ""
+                                }`,
+                                raw: lead.referred_by_customer_details,
+                              }
+                            : customerOptions.find(
+                                (opt) => String(opt.value) === String(formData.referred_by_customer)
+                              ) || null
                         }
                         onChange={(selected) => {
                           setFormData((prev) => ({
@@ -1381,20 +1403,7 @@ export default function AddLeadForm({
                         }}
                         placeholder="Search & select existing customer..."
                         isClearable
-                        isLoading={loadingCustomers}
-                        noOptionsMessage={() =>
-                          loadingCustomers ? "Loading customers..." : "No customers found"
-                        }
                         className="text-sm mt-0.5"
-                        styles={{
-                          control: (base) => ({
-                            ...base,
-                            minHeight: "38px",
-                            borderColor: "#e2e8f0",
-                            borderRadius: "0.5rem",
-                            "&:hover": { borderColor: "#cbd5e1" },
-                          }),
-                        }}
                       />
                     </div>
                   )}

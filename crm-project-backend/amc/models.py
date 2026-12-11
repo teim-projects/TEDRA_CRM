@@ -166,7 +166,12 @@ class AMCContract(models.Model):
     def sync_active_cycle_data(self):
         """Auto-evaluates cycle statuses against today's date and syncs active cycle info to contract header."""
         today = timezone.now().date()
-        cycles = list(self.cycles.all().order_by('cycle_number'))
+        # Use prefetched cycles cache when available to avoid extra DB queries on list reads
+        prefetched = getattr(self, '_prefetched_objects_cache', None) or {}
+        if 'cycles' in prefetched:
+            cycles = sorted(list(self.cycles.all()), key=lambda c: c.cycle_number)
+        else:
+            cycles = list(self.cycles.all().order_by('cycle_number'))
         if not cycles:
             return
 
@@ -191,30 +196,36 @@ class AMCContract(models.Model):
                     cycle.status = AMCStatus.SCHEDULED
                     cycle.save(update_fields=['status'])
 
-        # Pick active/running cycle or fallback to scheduled / latest
-        active_cycle = self.cycles.filter(status__in=[AMCStatus.ACTIVE, AMCStatus.EXPIRING_SOON]).order_by('-cycle_number').first()
-        if not active_cycle:
-            active_cycle = self.cycles.filter(status=AMCStatus.SCHEDULED).order_by('cycle_number').first() or cycles[-1]
+        # Pick active/running cycle or fallback to scheduled / latest from already-loaded cycles
+        active_candidates = [c for c in cycles if c.status in (AMCStatus.ACTIVE, AMCStatus.EXPIRING_SOON)]
+        if active_candidates:
+            active_cycle = active_candidates[-1]
+        else:
+            scheduled_candidates = [c for c in cycles if c.status == AMCStatus.SCHEDULED]
+            active_cycle = scheduled_candidates[0] if scheduled_candidates else cycles[-1]
 
         if active_cycle:
-            self.start_date = active_cycle.start_date
-            self.end_date = active_cycle.end_date
-            self.annual_value = active_cycle.annual_value
-            self.payment_frequency = active_cycle.payment_frequency
-            if hasattr(active_cycle, 'service_frequency') and active_cycle.service_frequency:
-                self.service_frequency = active_cycle.service_frequency
-            if hasattr(active_cycle, 'no_of_visits') and active_cycle.no_of_visits is not None:
-                self.no_of_visits = active_cycle.no_of_visits
-            if hasattr(active_cycle, 'site_address') and active_cycle.site_address:
-                self.site_address = active_cycle.site_address
-            
-            # If contract has been renewed with 2 or more cycles, mark status as RENEWED
-            if len(cycles) > 1 and active_cycle.status != AMCStatus.INACTIVE:
-                self.status = AMCStatus.RENEWED
-            else:
-                self.status = active_cycle.status
+            new_status = AMCStatus.RENEWED if (len(cycles) > 1 and active_cycle.status != AMCStatus.INACTIVE) else active_cycle.status
+            updates = {
+                'start_date': active_cycle.start_date,
+                'end_date': active_cycle.end_date,
+                'annual_value': active_cycle.annual_value,
+                'payment_frequency': active_cycle.payment_frequency,
+                'status': new_status,
+            }
+            if getattr(active_cycle, 'service_frequency', None):
+                updates['service_frequency'] = active_cycle.service_frequency
+            if getattr(active_cycle, 'no_of_visits', None) is not None:
+                updates['no_of_visits'] = active_cycle.no_of_visits
+            if getattr(active_cycle, 'site_address', None):
+                updates['site_address'] = active_cycle.site_address
 
-            super().save(update_fields=['start_date', 'end_date', 'annual_value', 'payment_frequency', 'service_frequency', 'no_of_visits', 'site_address', 'status', 'updated_at'])
+            changed_fields = [k for k, v in updates.items() if getattr(self, k) != v]
+            if changed_fields:
+                for k in changed_fields:
+                    setattr(self, k, updates[k])
+                changed_fields.append('updated_at')
+                super().save(update_fields=changed_fields)
 
     def save(self, *args, **kwargs):
         if not self.contract_id:

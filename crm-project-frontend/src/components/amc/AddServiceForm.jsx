@@ -4,6 +4,7 @@ import { MapPin, ExternalLink } from "lucide-react";
 import Select from "react-select";
 import Swal from "sweetalert2";
 import LocationPickerModal from "../common/LocationPickerModal";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
 
 export default function AddServiceForm({
@@ -63,9 +64,9 @@ export default function AddServiceForm({
 
     setLoadingOptions(true);
     Promise.all([
-      fetch(`${BASE_API}/lead/customer/?limit=1000`, { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch(`${BASE_API}/auth/staff/?limit=1000`, { headers }).then((r) => (r.ok ? r.json() : [])),
-      fetch(`${BASE_API}/lead/projects/?limit=1000`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${BASE_API}/lead/customer/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${BASE_API}/auth/staff/all/`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${BASE_API}/lead/projects/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
     ])
       .then(([custData, staffData, projData]) => {
         const custList = Array.isArray(custData.results)
@@ -468,20 +469,64 @@ export default function AddServiceForm({
                 <label className="block text-xs font-semibold text-slate-600">
                   Customer *
                 </label>
-                <select
+                <AsyncSearchSelect
                   name="customer"
+                  endpoint={`${BASE_API}/lead/customer/`}
+                  token={token}
                   value={formData.customer}
-                  onChange={handleChange}
+                  initialOptions={customers}
+                  mapOption={(c) => ({
+                    value: c.id,
+                    label: `${c.company_name || c.name} ${c.city ? `(${c.city})` : ""}`,
+                    raw: c,
+                  })}
+                  selectedOptionFallback={
+                    initialCustomer && String(initialCustomer.id) === String(formData.customer)
+                      ? {
+                          value: initialCustomer.id,
+                          label: `${initialCustomer.company_name || initialCustomer.name}`,
+                          raw: initialCustomer,
+                        }
+                      : service?.customer_details &&
+                        String(service.customer_details.id) === String(formData.customer)
+                      ? {
+                          value: service.customer_details.id,
+                          label: `${service.customer_details.company_name || service.customer_details.name}`,
+                          raw: service.customer_details,
+                        }
+                      : null
+                  }
+                  onChange={(opt) => {
+                    const value = opt ? opt.value : "";
+                    const custObj = opt?.raw || customers.find((c) => String(c.id) === String(value));
+                    setFormData((prev) => {
+                      const updated = { ...prev, customer: value, site: "" };
+                      if (value && custObj) {
+                        const addr = [
+                          custObj.billing_address || custObj.address,
+                          custObj.city,
+                          custObj.state,
+                          custObj.pin_code || custObj.pincode,
+                        ]
+                          .filter(Boolean)
+                          .join(", ");
+                        if (!prev.contact_person) {
+                          updated.contact_person = custObj.contact_person || custObj.name || "";
+                        }
+                        if (!prev.contact_phone) {
+                          updated.contact_phone =
+                            custObj.phone_number || custObj.mobile_number || custObj.contact_number || "";
+                        }
+                        if (!prev.service_address && addr) {
+                          updated.service_address = addr;
+                        }
+                      }
+                      return updated;
+                    });
+                  }}
+                  placeholder="Search & select customer..."
                   required
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px] cursor-pointer"
-                >
-                  <option value="">Select Customer</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.company_name || c.name} {c.city ? `(${c.city})` : ""}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               {/* Site / Parking Facility */}
@@ -514,19 +559,61 @@ export default function AddServiceForm({
                 <label className="block text-xs font-semibold text-slate-600">
                   Linked Project
                 </label>
-                <select
+                <AsyncSearchSelect
                   name="project"
+                  endpoint={`${BASE_API}/lead/projects/`}
+                  queryParams={formData.customer ? { customer: formData.customer } : {}}
+                  token={token}
                   value={formData.project}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px] cursor-pointer"
-                >
-                  <option value="">Select Project / Standalone</option>
-                  {filteredProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.project_code || `PRJ-${p.id}`} — {p.customer_details?.company_name || "Project"}
-                    </option>
-                  ))}
-                </select>
+                  initialOptions={filteredProjects}
+                  mapOption={(p) => ({
+                    value: p.id,
+                    label: `${p.project_code || `PRJ-${p.id}`} — ${
+                      p.customer_details?.name || p.customer_details?.company_name || "Project"
+                    }`,
+                    raw: p,
+                  })}
+                  selectedOptionFallback={
+                    initialProject && String(initialProject.id) === String(formData.project)
+                      ? {
+                          value: initialProject.id,
+                          label: `${initialProject.project_code || `PRJ-${initialProject.id}`}`,
+                          raw: initialProject,
+                        }
+                      : service?.project_details &&
+                        String(service.project_details.id) === String(formData.project)
+                      ? {
+                          value: service.project_details.id,
+                          label: `${service.project_details.project_code || `PRJ-${service.project_details.id}`}`,
+                          raw: service.project_details,
+                        }
+                      : null
+                  }
+                  onChange={(opt) => {
+                    const value = opt ? opt.value : "";
+                    const projObj =
+                      opt?.raw || projectsList.find((p) => String(p.id) === String(value));
+                    setFormData((prev) => {
+                      const updated = { ...prev, project: value };
+                      if (value && projObj) {
+                        if (!prev.equipment) {
+                          updated.equipment =
+                            projObj.project_name ||
+                            (Array.isArray(projObj.product)
+                              ? projObj.product.join(", ")
+                              : projObj.product) ||
+                            "";
+                        }
+                        if (!prev.serial_number) {
+                          updated.serial_number = projObj.project_code || `RO-PN-${projObj.id}`;
+                        }
+                      }
+                      return updated;
+                    });
+                  }}
+                  placeholder="Select Project / Standalone"
+                  isClearable
+                />
               </div>
 
               {/* Equipment / Machine Name */}

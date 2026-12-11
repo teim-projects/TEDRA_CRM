@@ -3,6 +3,7 @@ import { MdClose } from "react-icons/md";
 import { ArrowUpRight, Layers, FileText, UserCheck, Wrench, Calendar, CheckCircle2 } from "lucide-react";
 import Swal from "sweetalert2";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import AsyncSearchSelect from "../common/AsyncSearchSelect";
 
 export default function IssueStockModal({
   isOpen,
@@ -189,9 +190,9 @@ export default function IssueStockModal({
         }
 
         const [srvRes, vstRes, prjRes] = await Promise.all([
-          fetch(`${api}/amc/services/?limit=500`, { headers }).catch(() => null),
-          fetch(`${api}/amc/visits/?limit=500`, { headers }).catch(() => null),
-          fetch(`${api}/lead/projects/?limit=500`, { headers }).catch(() => null),
+          fetch(`${api}/amc/services/?limit=100`, { headers }).catch(() => null),
+          fetch(`${api}/amc/visits/?limit=100`, { headers }).catch(() => null),
+          fetch(`${api}/lead/projects/?limit=100`, { headers }).catch(() => null),
         ]);
 
         let loadedTechs = [];
@@ -570,19 +571,20 @@ export default function IssueStockModal({
                   </div>
                 ) : (
                   <div className="relative">
-                    <select
+                    <AsyncSearchSelect
+                      endpoint={`${api}/lead/projects/`}
                       value={selectedProjectId}
-                      onChange={(e) => setSelectedProjectId(e.target.value)}
-                      className="w-full text-xs py-2 px-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white"
+                      initialOptions={projects}
+                      mapOption={(p) => ({
+                        value: p.id,
+                        label: `${p.project_code || `PRJ-${p.id}`} - ${p.customer_details?.name || p.customer_details?.company_name || p.customer_name || "Client"}`,
+                        raw: p,
+                      })}
+                      onChange={(opt) => setSelectedProjectId(opt ? opt.value : "")}
+                      placeholder="-- Search Target Project --"
                       required
-                    >
-                      <option value="">-- Choose Target Project --</option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.project_code || `PRJ-${p.id}`} - {p.customer_details?.company_name || p.customer_name || "Client"}
-                        </option>
-                      ))}
-                    </select>
+                      className="text-xs"
+                    />
                   </div>
                 )}
               </div>
@@ -591,36 +593,38 @@ export default function IssueStockModal({
             {/* Service dropdown */}
             {jobType === "SERVICE" && (
               <div className="space-y-1">
-                <select
+                <AsyncSearchSelect
+                  endpoint={`${api}/amc/services/`}
                   value={selectedServiceId}
-                  onChange={(e) => setSelectedServiceId(e.target.value)}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white"
-                >
-                  <option value="">-- Choose Service Request --</option>
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.service_number} - {s.customer_name || s.customer?.name || "Customer"} ({s.service_type || "Service"})
-                    </option>
-                  ))}
-                </select>
+                  initialOptions={services}
+                  mapOption={(s) => ({
+                    value: s.id,
+                    label: `${s.service_number} - ${s.customer_details?.name || s.customer_name || s.customer?.name || "Customer"} (${s.service_type || "Service"})`,
+                    raw: s,
+                  })}
+                  onChange={(opt) => setSelectedServiceId(opt ? opt.value : "")}
+                  placeholder="-- Search Service Request --"
+                  className="text-xs"
+                />
               </div>
             )}
 
             {/* AMC Visit dropdown */}
             {jobType === "AMC_VISIT" && (
               <div className="space-y-1">
-                <select
+                <AsyncSearchSelect
+                  endpoint={`${api}/amc/visits/`}
                   value={selectedVisitId}
-                  onChange={(e) => setSelectedVisitId(e.target.value)}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500 bg-white"
-                >
-                  <option value="">-- Choose AMC Routine Visit --</option>
-                  {amcVisits.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.visit_number} - {v.contract_number || v.customer_name || "Contract"} ({v.visit_date || "Scheduled"})
-                    </option>
-                  ))}
-                </select>
+                  initialOptions={amcVisits}
+                  mapOption={(v) => ({
+                    value: v.id,
+                    label: `${v.visit_number} - ${v.contract_number || v.customer_details?.name || v.customer_name || "Contract"} (${v.visit_date || "Scheduled"})`,
+                    raw: v,
+                  })}
+                  onChange={(opt) => setSelectedVisitId(opt ? opt.value : "")}
+                  placeholder="-- Search AMC Routine Visit --"
+                  className="text-xs"
+                />
               </div>
             )}
           </div>

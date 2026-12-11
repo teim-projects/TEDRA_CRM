@@ -74,6 +74,8 @@ class AMCCycleSerializer(serializers.ModelSerializer):
     visits_count = serializers.SerializerMethodField()
 
     def get_visits_count(self, obj):
+        if 'visits' in getattr(obj, '_prefetched_objects_cache', {}):
+            return len(obj.visits.all())
         return obj.visits.count()
 
     class Meta:
@@ -86,12 +88,39 @@ def _resolve_amc_product_name(val):
         return ""
     val_str = str(val).strip()
     if val_str.isdigit():
-        from product_management.models import Product
-        p_obj = Product.objects.filter(id=int(val_str)).first()
-        return p_obj.name if p_obj else ""
+        from api.cache_utils import get_product_name_map
+        return get_product_name_map().get(int(val_str), "")
     if val_str.lower() in ("product", "null", "undefined", "none"):
         return ""
     return val_str
+
+
+def _serialize_issued_inventory(obj):
+    try:
+        prefetched = getattr(obj, '_prefetched_objects_cache', None) or {}
+        if 'issued_inventory' in prefetched:
+            txs = obj.issued_inventory.all()
+        else:
+            txs = obj.issued_inventory.all().select_related('item', 'technician')
+        return [
+            {
+                'id': t.id,
+                'item_id': t.item_id,
+                'item_name': t.item.name,
+                'item_code': t.item.item_code,
+                'capacity': t.item.capacity or '',
+                'unit': t.item.unit,
+                'transaction_type': t.transaction_type,
+                'transaction_type_display': t.get_transaction_type_display(),
+                'quantity': str(t.quantity),
+                'technician_name': (f"{t.technician.first_name} {t.technician.last_name}".strip() or getattr(t.technician, 'email', '')) if t.technician else "",
+                'created_at': t.created_at.isoformat() if t.created_at else None,
+                'notes': t.notes or ''
+            }
+            for t in txs
+        ]
+    except Exception:
+        return []
 
 
 def generate_amc_visits_for_contract(amc, cycle=None, user=None):
@@ -347,27 +376,7 @@ class AMCServiceSerializer(serializers.ModelSerializer):
         return site.site_shortcut if site else None
 
     def get_issued_inventory(self, obj):
-        try:
-            txs = obj.issued_inventory.all().select_related('item', 'technician')
-            return [
-                {
-                    'id': t.id,
-                    'item_id': t.item_id,
-                    'item_name': t.item.name,
-                    'item_code': t.item.item_code,
-                    'capacity': t.item.capacity or '',
-                    'unit': t.item.unit,
-                    'transaction_type': t.transaction_type,
-                    'transaction_type_display': t.get_transaction_type_display(),
-                    'quantity': str(t.quantity),
-                    'technician_name': (f"{t.technician.first_name} {t.technician.last_name}".strip() or getattr(t.technician, 'email', '')) if t.technician else "",
-                    'created_at': t.created_at.isoformat() if t.created_at else None,
-                    'notes': t.notes or ''
-                }
-                for t in txs
-            ]
-        except Exception:
-            return []
+        return _serialize_issued_inventory(obj)
 
     class Meta:
         model = AMCService
@@ -449,27 +458,7 @@ class AMCVisitSerializer(serializers.ModelSerializer):
         return site_obj.site_shortcut if site_obj else None
 
     def get_issued_inventory(self, obj):
-        try:
-            txs = obj.issued_inventory.all().select_related('item', 'technician')
-            return [
-                {
-                    'id': t.id,
-                    'item_id': t.item_id,
-                    'item_name': t.item.name,
-                    'item_code': t.item.item_code,
-                    'capacity': t.item.capacity or '',
-                    'unit': t.item.unit,
-                    'transaction_type': t.transaction_type,
-                    'transaction_type_display': t.get_transaction_type_display(),
-                    'quantity': str(t.quantity),
-                    'technician_name': (f"{t.technician.first_name} {t.technician.last_name}".strip() or getattr(t.technician, 'email', '')) if t.technician else "",
-                    'created_at': t.created_at.isoformat() if t.created_at else None,
-                    'notes': t.notes or ''
-                }
-                for t in txs
-            ]
-        except Exception:
-            return []
+        return _serialize_issued_inventory(obj)
 
     class Meta:
         model = AMCVisit

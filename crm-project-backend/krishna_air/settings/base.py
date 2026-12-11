@@ -35,7 +35,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv(
         "ALLOWED_HOSTS",
-        "localhost,127.0.0.1,norafashion.tech,www.norafashion.tech,91.99.119.240"
+        "localhost,127.0.0.1,crm.tedraauto.com,www.crm.tedraauto.com,91.99.119.240"
     ).split(",")
     if host.strip()
 ]
@@ -86,6 +86,7 @@ SITE_ID = 1
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     "corsheaders.middleware.CorsMiddleware",
     'django.middleware.common.CommonMiddleware',
@@ -108,10 +109,10 @@ if CORS_ALLOWED_ORIGINS:
     CORS_ALLOWED_ORIGINS = [origin.strip() for origin in CORS_ALLOWED_ORIGINS.split(",")]
 else:
     CORS_ALLOWED_ORIGINS = [
-        "https://norafashion.tech",
-        "https://www.norafashion.tech",
-        "http://norafashion.tech",
-        "http://www.norafashion.tech",
+        "https://crm.tedraauto.com",
+        "https://www.crm.tedraauto.com",
+        "http://crm.tedraauto.com",
+        "http://www.crm.tedraauto.com",
         "http://91.99.119.240",
         "https://91.99.119.240",
         "http://localhost:5173",
@@ -129,10 +130,10 @@ if CSRF_TRUSTED_ORIGINS:
     ]
 else:
     CSRF_TRUSTED_ORIGINS = [
-        "https://norafashion.tech",
-        "https://www.norafashion.tech",
-        "http://norafashion.tech",
-        "http://www.norafashion.tech",
+        "https://crm.tedraauto.com",
+        "https://www.crm.tedraauto.com",
+        "http://crm.tedraauto.com",
+        "http://www.crm.tedraauto.com",
         "http://91.99.119.240",
         "https://91.99.119.240",
         "http://localhost:5173",
@@ -216,20 +217,29 @@ DATABASES = {
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "3306"),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
 
-# Redis cache settings
+# Redis cache settings (isolated DB index + key prefix for multi-project VPS)
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": os.getenv("REDIS_URL", "redis://127.0.0.1:6379/1"),
+        "LOCATION": os.getenv("REDIS_URL", "redis://127.0.0.1:6379/2"),
+        "KEY_PREFIX": os.getenv("CACHE_KEY_PREFIX", "tedra"),
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-        }
+            "IGNORE_EXCEPTIONS": True,
+            "SOCKET_CONNECT_TIMEOUT": 1,
+            "SOCKET_TIMEOUT": 1,
+        },
     }
 }
+
+DJANGO_REDIS_IGNORE_EXCEPTIONS = True
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = False
 
 
 # Password validation

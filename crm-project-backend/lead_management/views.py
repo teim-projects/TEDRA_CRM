@@ -22,14 +22,18 @@ class CustomerViewsets(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [filters.SearchFilter]
     search_fields = [
-        'name', '=email', 'secondary_email', 'contact_number',
-        'poc_name', 'poc_contact_number', 'land_line_no',
-        'city', 'state', 'site_city', 'site_state', 'pin_code'
+        'customer_code', 'name', 'contact_person', 'contact_number',
+        '=email', 'city', 'state', 'pin_code', 'gst_number'
     ]
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Customer.objects.all().order_by('-created_at')
+        queryset = (
+            Customer.objects.all()
+            .select_related("sales_executive", "sales_executive__role", "lead", "referred_by_customer")
+            .prefetch_related("referred_leads", "projects")
+            .order_by('-created_at')
+        )
         if not is_admin_or_subadmin(user):
             queryset = queryset.filter(
                 Q(sales_executive=user) |
@@ -236,12 +240,32 @@ class ProjectViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, OrderingFilter]
     filterset_fields = ['customer', 'site', 'project_executive', 'project_stage', 'priority']
-    search_fields = ['project_code', 'customer__company_name', 'customer__name', 'site__name', 'site__site_shortcut', 'project_scope_requirements']
+    search_fields = ['project_code', 'customer__name', 'customer__customer_code', 'customer__contact_number', 'site__name', 'site__site_shortcut', 'project_scope_requirements']
     ordering_fields = ['created_at', 'start_date', 'expected_to_go_live', 'project_value', 'priority']
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Project.objects.all().prefetch_related('amc_contracts', 'technicians').select_related('customer', 'site', 'project_executive', 'created_by').order_by('-created_at')
+        queryset = (
+            Project.objects.all()
+            .prefetch_related(
+                'amc_contracts',
+                'technicians',
+                'technicians__role',
+                'customer__projects',
+                'customer__referred_leads',
+            )
+            .select_related(
+                'customer',
+                'customer__sales_executive',
+                'customer__sales_executive__role',
+                'site',
+                'project_executive',
+                'project_executive__role',
+                'created_by',
+                'created_by__role',
+            )
+            .order_by('-created_at')
+        )
         if not is_admin_or_subadmin(user):
             queryset = queryset.filter(
                 Q(project_executive=user) |
@@ -347,14 +371,39 @@ class LeadViewSet(viewsets.ModelViewSet):
             kwargs['assigned_executive'] = user
         serializer.save(**kwargs)
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        from quotation.models import Quotation
+        raw_mobiles = (
+            Quotation.objects.exclude(mobile_number__isnull=True)
+            .exclude(mobile_number="")
+            .values_list("mobile_number", flat=True)
+        )
+        mobile_digits = set()
+        for m in raw_mobiles:
+            qd = "".join(filter(str.isdigit, str(m)))
+            if qd:
+                mobile_digits.add(qd)
+                if len(qd) >= 10:
+                    mobile_digits.add(qd[-10:])
+        context["quotation_mobile_digits"] = mobile_digits
+        return context
+
     def get_queryset(self):
         user = self.request.user
         today = timezone.localdate()
 
         queryset = (
             lead_management.objects
-            .select_related('assigned_executive', 'created_by', 'converted_to_customer', 'referred_by_customer')
-            .prefetch_related('followups')
+            .select_related(
+                'assigned_executive',
+                'assigned_executive__role',
+                'created_by',
+                'created_by__role',
+                'converted_to_customer',
+                'referred_by_customer',
+            )
+            .prefetch_related('followups', 'quotations')
             .annotate(
                 followup_priority=Case(
                     When(followup_date=today, then=Value(3)),
@@ -1294,6 +1343,12 @@ class PublicMetricsView(APIView):
     authentication_classes = []
 
     def get(self, request):
+        from api.cache_utils import PUBLIC_METRICS_CACHE_KEY, safe_cache_get, safe_cache_set
+
+        cached = safe_cache_get(PUBLIC_METRICS_CACHE_KEY)
+        if cached is not None:
+            return Response(cached, status=status.HTTP_200_OK)
+
         total_leads = lead_management.objects.count()
         total_customers = Customer.objects.count()
         total_projects = Project.objects.count()
@@ -1303,10 +1358,12 @@ class PublicMetricsView(APIView):
         else:
             conversion_rate = 0.0
 
-        return Response({
+        payload = {
             "total_leads": total_leads,
             "total_customers": total_customers,
             "total_projects": total_projects,
             "conversion_rate": f"{conversion_rate}%",
             "conversion_rate_value": conversion_rate,
-        }, status=status.HTTP_200_OK)
+        }
+        safe_cache_set(PUBLIC_METRICS_CACHE_KEY, payload, timeout=120)
+        return Response(payload, status=status.HTTP_200_OK)

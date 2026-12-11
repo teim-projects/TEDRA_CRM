@@ -93,9 +93,8 @@ def filter_active_terms(raw_terms):
     if not raw_terms or not isinstance(raw_terms, list):
         return []
 
-    active_terms_qs = TermsConditions.objects.filter(is_active=True, category__is_active=True).select_related('category')
-    active_by_id = {t.id: t for t in active_terms_qs}
-    active_by_name = {t.name.strip().lower(): t for t in active_terms_qs}
+    from api.cache_utils import get_active_terms_lookup
+    active_by_id, active_by_name = get_active_terms_lookup()
 
     valid_terms = []
     for term in raw_terms:
@@ -103,7 +102,7 @@ def filter_active_terms(raw_terms):
             continue
         term_id = term.get('id')
         term_name = str(term.get('name') or '').strip()
-        
+
         matched_obj = None
         if term_id is not None:
             try:
@@ -115,12 +114,12 @@ def filter_active_terms(raw_terms):
 
         if matched_obj:
             valid_terms.append({
-                'id': matched_obj.id,
-                'category_id': matched_obj.category_id,
-                'category_name': matched_obj.category.name if matched_obj.category else term.get('category_name', ''),
-                'name': matched_obj.name,
-                'description': matched_obj.description if matched_obj.description else term.get('description', ''),
-                'table_data': getattr(matched_obj, 'table_data', None),
+                'id': matched_obj['id'],
+                'category_id': matched_obj['category_id'],
+                'category_name': matched_obj['category_name'] or term.get('category_name', ''),
+                'name': matched_obj['name'],
+                'description': matched_obj['description'] if matched_obj['description'] else term.get('description', ''),
+                'table_data': matched_obj.get('table_data'),
             })
     return valid_terms
 
