@@ -78,27 +78,24 @@ def build_invoice_pdf_context(invoice, copy_for="ORIGINAL FOR BUYER"):
             'total_amount': line_total,
         })
 
-    # Normalized fields for templates
+    # Normalized fields strictly from selected BillingDetail or saved Invoice snapshot
     billing_detail = getattr(invoice, 'billing_detail', None)
     raw_bank_name = getattr(invoice, 'bank_name', None) or ''
     raw_acc_no = getattr(invoice, 'bank_account_no', None) or ''
     raw_ifsc = getattr(invoice, 'bank_ifsc', None) or getattr(invoice, 'bank_ifsc_code', None) or ''
     raw_holder = getattr(invoice, 'account_holder_name', None) or getattr(invoice, 'bank_account_holder', None) or ''
 
-    bank_name = (getattr(billing_detail, 'bank_name', None) or raw_bank_name or 'ICICI BANK LTD.')
-    if 'Icici Bank Limited, S. P. Pune' in bank_name:
-        bank_name = 'ICICI BANK LTD.'
-    bank_account_no = (getattr(billing_detail, 'account_number', None) or raw_acc_no or '050851000012')
-    if bank_account_no == '645105006800':
-        bank_account_no = '050851000012'
-    bank_ifsc = (getattr(billing_detail, 'ifsc_code', None) or raw_ifsc or 'ICIC0000508')
-    if bank_ifsc == 'ICIC0006451':
-        bank_ifsc = 'ICIC0000508'
-    bank_branch = getattr(billing_detail, 'branch_name', None) or 'Chakan Branch Pune'
+    bank_name = getattr(billing_detail, 'bank_name', None) or raw_bank_name or ''
+    bank_account_no = getattr(billing_detail, 'account_number', None) or raw_acc_no or ''
+    bank_ifsc = getattr(billing_detail, 'ifsc_code', None) or raw_ifsc or ''
+    bank_branch = getattr(billing_detail, 'branch_name', None) or ''
     company_pan = getattr(billing_detail, 'pan_number', None) or 'AADCT1937D'
-    account_holder = (getattr(billing_detail, 'account_holder_name', None) or raw_holder or 'Tedra Automotive Solutions Private Limited')
-    if 'D S WATER TECH' in account_holder.upper():
-        account_holder = 'Tedra Automotive Solutions Private Limited'
+    account_holder = (
+        getattr(billing_detail, 'account_holder_name', None)
+        or raw_holder
+        or getattr(invoice, 'company_name', None)
+        or 'Tedra Automotive Solutions Private Limited'
+    )
 
     sub_total = getattr(invoice, 'sub_total', None) or getattr(invoice, 'subtotal', Decimal('0.00'))
     terms_conditions = getattr(invoice, 'terms_conditions', None) or getattr(invoice, 'terms_and_conditions', None) or ''
@@ -117,7 +114,7 @@ def build_invoice_pdf_context(invoice, copy_for="ORIGINAL FOR BUYER"):
     amount_in_words = getattr(invoice, 'amount_in_words', '') or amount_to_indian_words(invoice.grand_total)
 
     # Payment Mode display
-    payment_mode_raw = getattr(invoice, 'payment_mode', None) or 'ICICI BANK'
+    payment_mode_raw = getattr(invoice, 'payment_mode', None) or 'BANK TRANSFER'
     po_num = getattr(invoice, 'po_number', None)
     if po_num and f"({po_num})" not in payment_mode_raw:
         payment_mode_display = f"{payment_mode_raw}({po_num})"

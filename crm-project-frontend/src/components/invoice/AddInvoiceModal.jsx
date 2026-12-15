@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { createPortal } from "react-dom";
 import axios from "axios";
 import { State, City } from "country-state-city";
 import { RxCross2 } from "react-icons/rx";
@@ -120,17 +119,48 @@ export default function AddInvoiceModal({
   const [servicesList, setServicesList] = useState([]);
   const [customersList, setCustomersList] = useState([]);
   const [billingDetailsList, setBillingDetailsList] = useState([]);
-  const [_availableProducts, setAvailableProducts] = useState([]);
+  const [availableProducts, setAvailableProducts] = useState([]);
 
-  // Fixed DS Aqua Company Details
+  // Supplier Company Details (Tedra Automotive Solutions)
   const companyDetails = {
-    company_name: "D S WATER TECH PVT LTD",
-    company_address: "GROUND FLOOR BELHEKAR COMPLEX SR. NO. 156/5A, OFFICE NO. 1 MANJARI BUDRUK Pune",
-    company_phone: "+919881653030",
-    company_email: "dswatertech1@gmail.com",
-    company_gstin: "27AALCD8065C1ZJ",
+    company_name: "Tedra Automotive Solutions Private Limited",
+    company_address: "Gat No. - 649, Moi-Nighoje Road, MOI, TAL-Khed, Pune - 410501",
+    company_phone: "",
+    company_email: "sales@tedraauto.com",
+    company_gstin: "27AADCT1937D1ZI",
     company_state: "27-Maharashtra"
   };
+
+  const createEmptyItem = useCallback(() => ({
+    product_id: "",
+    item_name: "",
+    description: "",
+    hsn_sac: "8428",
+    quantity: 1,
+    unit: "NOS",
+    price_per_unit: 0,
+    discount_percent: 0,
+    discount_amount: 0,
+    gst_rate: 18,
+    gst_amount: 0,
+    taxable_amount: 0,
+    total_amount: 0,
+  }), []);
+
+  const findCatalogProduct = useCallback((nameOrId) => {
+    if (!nameOrId || !availableProducts.length) return null;
+    const raw = String(nameOrId).trim();
+    if (!raw) return null;
+    const lower = raw.toLowerCase();
+    return (
+      availableProducts.find(
+        (p) =>
+          String(p.id) === raw ||
+          (p.product_code && p.product_code.toLowerCase() === lower) ||
+          (p.name && p.name.toLowerCase() === lower)
+      ) || null
+    );
+  }, [availableProducts]);
 
   // State & City helper lists
   const states = useMemo(() => State.getStatesOfCountry("IN"), []);
@@ -191,35 +221,36 @@ export default function AddInvoiceModal({
     return matched ? City.getCitiesOfState("IN", matched.isoCode) : [];
   }, [shipToState, states]);
 
-  // Bank Account
+  // Bank Account (strictly from Billing Details created by user)
   const [selectedBillingDetailId, setSelectedBillingDetailId] = useState("");
-  const [bankName, setBankName] = useState("Icici Bank Limited, S. P. Pune");
-  const [bankAccountNo, setBankAccountNo] = useState("645105006800");
-  const [bankIfscCode, setBankIfscCode] = useState("ICIC0006451");
-  const [bankAccountHolder, setBankAccountHolder] = useState("D S WATER TECH PVT LTD");
-  const [_bankBranch, setBankBranch] = useState("S. P. Pune");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountNo, setBankAccountNo] = useState("");
+  const [bankIfscCode, setBankIfscCode] = useState("");
+  const [bankAccountHolder, setBankAccountHolder] = useState("");
+  const [bankBranch, setBankBranch] = useState("");
 
   // Line Items
   const [items, setItems] = useState([
     {
-      item_name: "D S AQUA ® INDUSTRIAL RO WATER PURIFICATION SYSTEM",
-      description: "Complete water treatment & filtration unit",
-      hsn_sac: "8421",
+      product_id: "",
+      item_name: "",
+      description: "",
+      hsn_sac: "8428",
       quantity: 1,
       unit: "NOS",
-      price_per_unit: 14500,
+      price_per_unit: 0,
       discount_percent: 0,
       discount_amount: 0,
       gst_rate: 18,
-      gst_amount: 2610,
-      taxable_amount: 14500,
-      total_amount: 17110,
+      gst_amount: 0,
+      taxable_amount: 0,
+      total_amount: 0,
     }
   ]);
 
   // Payment & Balances
   const [receivedAmount, setReceivedAmount] = useState(0);
-  const [paymentMode, setPaymentMode] = useState("ICICI BANK");
+  const [paymentMode, setPaymentMode] = useState("BANK TRANSFER");
   const [previousBalance, setPreviousBalance] = useState(0);
   const [currentBalance, setCurrentBalance] = useState(0);
   const [termsAndConditions, setTermsAndConditions] = useState("Thank you for doing business with us.");
@@ -246,7 +277,7 @@ export default function AddInvoiceModal({
     const list = [];
     amcList.forEach((c) => {
       const custName = c.customer_details?.name || c.customer_details?.company_name || c.customer_name || "Customer";
-      const prodName = c.product || "Water Treatment System";
+      const prodName = c.product || c.project_details?.product || "Car Parking System";
       const cycles = Array.isArray(c.cycles) ? c.cycles : [];
 
       if (cycles.length === 0) {
@@ -398,20 +429,21 @@ export default function AddInvoiceModal({
       })
       .catch((e) => console.warn("Customer fetch error:", e));
 
-    // 6. Billing Details (Company Banks)
+    // 6. Billing Details (Company Banks created by user)
     api.get("quotation/billing-details/")
       .then((res) => {
         if (!isMounted) return;
-        const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
+        const rawList = Array.isArray(res.data) ? res.data : res.data?.results || [];
+        const list = rawList.filter((b) => b.is_active !== false);
         setBillingDetailsList(list);
         if (list.length > 0 && !selectedBillingDetailId) {
           const def = list.find((b) => b.is_default) || list[0];
           setSelectedBillingDetailId(def.id);
-          setBankName(def.bank_name || "Icici Bank Limited, S. P. Pune");
-          setBankAccountNo(def.account_number || "645105006800");
-          setBankIfscCode(def.ifsc_code || "ICIC0006451");
-          setBankAccountHolder(def.account_holder_name || "D S WATER TECH PVT LTD");
-          setBankBranch(def.branch_name || "S. P. Pune");
+          setBankName(def.bank_name || "");
+          setBankAccountNo(def.account_number || "");
+          setBankIfscCode(def.ifsc_code || "");
+          setBankAccountHolder(def.account_holder_name || "");
+          setBankBranch(def.branch_name || "");
         }
       })
       .catch((e) => console.warn("Billing details error:", e));
@@ -473,10 +505,11 @@ export default function AddInvoiceModal({
           setBankAccountNo(data.bank_account_no || "");
           setBankIfscCode(data.bank_ifsc || "");
           setBankAccountHolder(data.account_holder_name || "");
+          setBankBranch(data.billing_detail_details?.branch_name || "");
 
           // Financials
           setReceivedAmount(parseFloat(data.received_amount) || 0);
-          setPaymentMode(data.payment_mode || "ICICI BANK");
+          setPaymentMode(data.payment_mode || "BANK TRANSFER");
           setPreviousBalance(parseFloat(data.previous_balance) || 0);
           setCurrentBalance(parseFloat(data.current_balance) || 0);
           setTermsAndConditions(data.terms_conditions || "Thank you for doing business with us.");
@@ -545,12 +578,20 @@ export default function AddInvoiceModal({
   // Handle Bank Change
   const handleBankChange = (bankId) => {
     setSelectedBillingDetailId(bankId);
+    if (!bankId) {
+      setBankName("");
+      setBankAccountNo("");
+      setBankIfscCode("");
+      setBankAccountHolder("");
+      setBankBranch("");
+      return;
+    }
     const selected = billingDetailsList.find((b) => String(b.id) === String(bankId));
     if (selected) {
       setBankName(selected.bank_name || "");
       setBankAccountNo(selected.account_number || "");
       setBankIfscCode(selected.ifsc_code || "");
-      setBankAccountHolder(selected.account_holder_name || "D S WATER TECH PVT LTD");
+      setBankAccountHolder(selected.account_holder_name || "");
       setBankBranch(selected.branch_name || "");
     }
   };
@@ -619,15 +660,17 @@ export default function AddInvoiceModal({
     const prodItems = [];
     parsed.forEach((item) => {
       let name = "";
-      let rate = parseFloat(proj.project_value) || 14500;
+      let rate = null;
       let qty = 1;
 
       if (typeof item === "string" && item.trim()) {
         name = item.trim();
+      } else if (typeof item === "number") {
+        name = String(item);
       } else if (typeof item === "object" && item !== null) {
         name = item.product || item.product_name || item.name || "";
         if (item.value || item.price || item.unit_price) {
-          rate = parseFloat(item.value || item.price || item.unit_price) || rate;
+          rate = parseFloat(item.value || item.price || item.unit_price);
         }
         if (item.quantity || item.qty) {
           qty = parseFloat(item.quantity || item.qty) || 1;
@@ -635,22 +678,34 @@ export default function AddInvoiceModal({
       }
 
       if (name) {
-        if (parsed.length > 1 && !item.value && !item.price) {
-          rate = Math.round((parseFloat(proj.project_value) || 14500) / parsed.length);
+        const catalogProd = findCatalogProduct(name);
+        const resolvedName = catalogProd ? catalogProd.name : name;
+        const projVal = parseFloat(proj.project_value) || 0;
+        if (rate === null || Number.isNaN(rate)) {
+          if (parsed.length === 1 && projVal > 0) {
+            rate = projVal;
+          } else if (catalogProd && parseFloat(catalogProd.unit_price) > 0) {
+            rate = parseFloat(catalogProd.unit_price);
+          } else {
+            rate = parsed.length > 1 && projVal > 0 ? Math.round(projVal / parsed.length) : projVal;
+          }
         }
-        const fullName = name.toUpperCase().includes("D S AQUA") ? name : `D S AQUA ® ${name.toUpperCase()}`;
+        const gstRate = parseFloat(catalogProd?.gst_percentage) || 18;
+        const hsnSac = catalogProd?.hsn_sac_code || "8428";
+        const unit = catalogProd?.uom || "NOS";
         const taxable = rate * qty;
-        const gstAmt = parseFloat(((taxable * 18) / 100).toFixed(2));
+        const gstAmt = parseFloat(((taxable * gstRate) / 100).toFixed(2));
         prodItems.push({
-          item_name: fullName,
-          description: `Project Code: ${proj.project_code || 'PRJ-' + proj.id}`,
-          hsn_sac: "8421",
+          product_id: catalogProd?.id || "",
+          item_name: resolvedName,
+          description: catalogProd?.description || `Project Code: ${proj.project_code || 'PRJ-' + proj.id}`,
+          hsn_sac: hsnSac,
           quantity: qty,
-          unit: "NOS",
+          unit,
           price_per_unit: rate,
           discount_percent: 0,
           discount_amount: 0,
-          gst_rate: 18,
+          gst_rate: gstRate,
           gst_amount: gstAmt,
           taxable_amount: taxable,
           total_amount: parseFloat((taxable + gstAmt).toFixed(2)),
@@ -659,13 +714,14 @@ export default function AddInvoiceModal({
     });
 
     if (prodItems.length === 0) {
-      const val = parseFloat(proj.project_value) || 14500;
+      const val = parseFloat(proj.project_value) || 0;
       const taxable = val;
       const gstAmt = parseFloat(((taxable * 18) / 100).toFixed(2));
       prodItems.push({
-        item_name: "D S AQUA ® INDUSTRIAL RO WATER TREATMENT PLANT",
+        product_id: "",
+        item_name: proj.name || `Project ${proj.project_code || `PRJ-${proj.id}`}`,
         description: `Project Code: ${proj.project_code || 'PRJ-' + proj.id}`,
-        hsn_sac: "8421",
+        hsn_sac: "8428",
         quantity: 1,
         unit: "NOS",
         price_per_unit: val,
@@ -803,26 +859,31 @@ export default function AddInvoiceModal({
     setPoNumber(opt.contractCode);
     if (opt.startDate) setPoDate(opt.startDate);
 
-    const val = opt.annualValue || 25000;
+    const rawProd =
+      (opt.product && opt.product !== "Car Parking System" ? opt.product : "") ||
+      contract?.product ||
+      contract?.project_details?.product ||
+      "Car Parking System";
+    const catalogProd = findCatalogProduct(rawProd);
+    const resolvedProd = catalogProd ? catalogProd.name : rawProd;
+    const gstRate = parseFloat(catalogProd?.gst_percentage) || 18;
+    const val = opt.annualValue || parseFloat(contract?.annual_value) || 0;
     const taxable = val;
-    const gstAmt = parseFloat(((taxable * 18) / 100).toFixed(2));
+    const gstAmt = parseFloat(((taxable * gstRate) / 100).toFixed(2));
     const total = parseFloat((taxable + gstAmt).toFixed(2));
-
-    const prodTitle = opt.product.toUpperCase().includes("D S AQUA")
-      ? opt.product
-      : `D S AQUA ® ${opt.product.toUpperCase()}`;
 
     setItems([
       {
-        item_name: `ANNUAL MAINTENANCE CONTRACT - ${prodTitle}`,
-        description: `Contract ID: ${opt.contractCode} (${opt.cycleLabel}) | Product: ${opt.product} | Period: ${opt.startDate} to ${opt.endDate} | Frequency: ${opt.frequency} | Total Visits: ${opt.noOfVisits} Visits`,
-        hsn_sac: "9987",
+        product_id: catalogProd?.id || "",
+        item_name: resolvedProd ? `ANNUAL MAINTENANCE CONTRACT - ${resolvedProd}` : "ANNUAL MAINTENANCE CONTRACT",
+        description: `Contract ID: ${opt.contractCode} (${opt.cycleLabel}) | Product: ${resolvedProd} | Period: ${opt.startDate} to ${opt.endDate} | Frequency: ${opt.frequency} | Total Visits: ${opt.noOfVisits} Visits`,
+        hsn_sac: catalogProd?.hsn_sac_code || "9987",
         quantity: 1,
         unit: "YR",
         price_per_unit: val,
         discount_percent: 0,
         discount_amount: 0,
-        gst_rate: 18,
+        gst_rate: gstRate,
         gst_amount: gstAmt,
         taxable_amount: taxable,
         total_amount: total,
@@ -880,20 +941,28 @@ export default function AddInvoiceModal({
       setPoDate(srv.visit_date || srv.service_date);
     }
 
-    // Equipment / product name
-    const equip = srv.equipment || srv.product || srv.description || "Water Purification System";
-    const equipTitle = equip.toUpperCase().includes("D S AQUA") ? equip : `D S AQUA ® ${equip.toUpperCase()}`;
+    // Equipment / product name strictly from Service or linked Project/Catalog
+    const rawEquip =
+      srv.equipment ||
+      srv.product ||
+      srv.project_details?.product ||
+      srv.description ||
+      "Maintenance Service";
+    const catalogProd = findCatalogProduct(rawEquip);
+    const equip = catalogProd ? catalogProd.name : rawEquip;
 
-    const cost = parseFloat(srv.service_cost || srv.charge || 3500) || 3500;
+    const cost = parseFloat(srv.service_cost || srv.charge || 0) || 0;
+    const gstRate = parseFloat(catalogProd?.gst_percentage) || 18;
     const taxable = cost;
-    const gstAmt = parseFloat(((taxable * 18) / 100).toFixed(2));
+    const gstAmt = parseFloat(((taxable * gstRate) / 100).toFixed(2));
     const total = parseFloat((taxable + gstAmt).toFixed(2));
 
     const srvTypeDisplay = srv.visit_type_display || srv.service_type || "Maintenance Service";
 
     setItems([
       {
-        item_name: `SERVICE & REPAIR - ${equipTitle}`,
+        product_id: catalogProd?.id || "",
+        item_name: `SERVICE & REPAIR - ${equip}`,
         description: `Job / Visit #: ${srvNum} | Equipment: ${equip} | Service Type: ${srvTypeDisplay} | Date: ${srv.visit_date || srv.service_date || ''}`,
         hsn_sac: "9987",
         quantity: 1,
@@ -901,7 +970,7 @@ export default function AddInvoiceModal({
         price_per_unit: cost,
         discount_percent: 0,
         discount_amount: 0,
-        gst_rate: 18,
+        gst_rate: gstRate,
         gst_amount: gstAmt,
         taxable_amount: taxable,
         total_amount: total,
@@ -952,25 +1021,70 @@ export default function AddInvoiceModal({
     setPlaceOfSupply(placeSupply);
   };
 
+  // Switch Invoice Source cleanly on create mode
+  const handleInvoiceTypeSwitch = (newType) => {
+    setInvoiceType(newType);
+    if (isEdit) return;
+    setSelectedProjectId("");
+    setSelectedAmcKey("");
+    setSelectedAmcId("");
+    setSelectedServiceId("");
+    setActiveProjectInfo(null);
+    setActiveAmcInfo(null);
+    setActiveServiceInfo(null);
+    setPoNumber("");
+    setPoDate("");
+    setItems([createEmptyItem()]);
+  };
+
   // Add Item to Invoice
   const handleAddItem = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        item_name: "",
-        description: "",
-        hsn_sac: "8421",
-        quantity: 1,
-        unit: "NOS",
-        price_per_unit: 0,
-        discount_percent: 0,
-        discount_amount: 0,
-        gst_rate: 18,
-        gst_amount: 0,
-        taxable_amount: 0,
-        total_amount: 0,
-      }
-    ]);
+    setItems((prev) => [...prev, createEmptyItem()]);
+  };
+
+  // Populate line item fields from selected catalog Product
+  const handleItemProductSelect = (index, opt) => {
+    if (!opt || !opt.raw) {
+      setItems((prev) => {
+        const updated = [...prev];
+        updated[index] = { ...updated[index], product_id: "" };
+        return updated;
+      });
+      return;
+    }
+    const prod = opt.raw;
+    const rate = parseFloat(prod.unit_price) || 0;
+    const gstRate = parseFloat(prod.gst_percentage) || 18;
+    const hsnSac = prod.hsn_sac_code || "8428";
+    const unit = prod.uom || "NOS";
+    const desc =
+      prod.description ||
+      prod.description_size ||
+      (prod.product_code ? `Product Code: ${prod.product_code}` : "");
+
+    setItems((prev) => {
+      const updated = [...prev];
+      const cur = updated[index] || createEmptyItem();
+      const qty = parseFloat(cur.quantity) || 1;
+      const gross = qty * rate;
+      const disc = parseFloat(cur.discount_amount) || 0;
+      const taxable = Math.max(0, gross - disc);
+      const gstAmt = parseFloat(((taxable * gstRate) / 100).toFixed(2));
+      updated[index] = {
+        ...cur,
+        product_id: prod.id,
+        item_name: prod.name || "",
+        description: desc,
+        hsn_sac: hsnSac,
+        unit,
+        price_per_unit: rate,
+        gst_rate: gstRate,
+        taxable_amount: taxable,
+        gst_amount: gstAmt,
+        total_amount: parseFloat((taxable + gstAmt).toFixed(2)),
+      };
+      return updated;
+    });
   };
 
   // Remove Item
@@ -1228,11 +1342,10 @@ export default function AddInvoiceModal({
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-2 sm:p-4 animate-fade-in font-sans">
+  return (
+    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-2 sm:p-4 animate-fade-in font-sans">
       <div
-        className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-5xl w-full mx-auto relative flex flex-col overflow-hidden max-h-[96vh] sm:max-h-[92vh]"
-        style={{ height: "96vh" }}
+        className="bg-white rounded-xl shadow-2xl border border-slate-100 max-w-5xl w-full mx-auto relative flex flex-col overflow-hidden max-h-[96vh] sm:max-h-[90vh] h-[96vh] sm:h-[90vh]"
       >
         {/* Fixed Header */}
         <div className="bg-white px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-3.5 flex justify-between items-start shrink-0 border-b border-slate-100 gap-2">
@@ -1272,10 +1385,10 @@ export default function AddInvoiceModal({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { type: "PROJECT", label: "Project", icon: Briefcase, desc: "Water plants & projects" },
+                  { type: "PROJECT", label: "Project", icon: Briefcase, desc: "Parking systems & projects" },
                   { type: "AMC", label: "AMC Contract", icon: ShieldAlert, desc: "Annual maintenance" },
                   { type: "SERVICE", label: "Service Job", icon: Wrench, desc: "Service & breakdown visits" },
-                  { type: "DIRECT", label: "Direct Sales", icon: UserCheck, desc: "Manual / Direct client" },
+                  { type: "DIRECT", label: "Direct Sales", icon: UserCheck, desc: "Products & direct client" },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const isSelected = invoiceType === tab.type;
@@ -1283,7 +1396,7 @@ export default function AddInvoiceModal({
                     <button
                       type="button"
                       key={tab.type}
-                      onClick={() => setInvoiceType(tab.type)}
+                      onClick={() => handleInvoiceTypeSwitch(tab.type)}
                       className={`flex flex-col text-left p-2.5 rounded-xl border transition-all cursor-pointer ${isSelected
                         ? "border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-500/20 shadow-xs"
                         : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
@@ -1954,7 +2067,28 @@ export default function AddInvoiceModal({
                     {items.map((item, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/50">
                         <td className="py-2 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                        <td className="py-2 px-3 space-y-1">
+                        <td className="py-2 px-3 space-y-1.5 min-w-[260px]">
+                          {invoiceType === "DIRECT" && (
+                            <AsyncSearchSelect
+                              endpoint={`${BASE_API.replace(/\/$/, "")}/product/products/`}
+                              value={item.product_id || ""}
+                              initialOptions={availableProducts}
+                              mapOption={(p) => ({
+                                value: p.id,
+                                label: `${p.product_code ? `${p.product_code} • ` : ""}${p.name}${
+                                  parseFloat(p.unit_price) > 0
+                                    ? ` (₹${parseFloat(p.unit_price).toLocaleString("en-IN")})`
+                                    : ""
+                                }`,
+                                raw: p,
+                              })}
+                              onChange={(opt) => handleItemProductSelect(idx, opt)}
+                              placeholder={`-- Select from Products (${availableProducts.length}) --`}
+                              isClearable
+                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              className="text-xs"
+                            />
+                          )}
                           <input
                             type="text"
                             value={item.item_name}
@@ -2075,7 +2209,11 @@ export default function AddInvoiceModal({
                       onChange={(e) => handleBankChange(e.target.value)}
                       className="w-full px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
                     >
-                      <option value="">-- Choose Account --</option>
+                      <option value="">
+                        {billingDetailsList.length === 0
+                          ? "-- No bank accounts created yet --"
+                          : "-- Choose Account --"}
+                      </option>
                       {billingDetailsList.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.bank_name} • {b.account_number} ({b.account_holder_name})
@@ -2084,24 +2222,36 @@ export default function AddInvoiceModal({
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200/60">
-                    <div>
-                      <span className="text-slate-400 block">Bank Name:</span>
-                      <span className="font-semibold text-slate-800">{bankName}</span>
+                  {billingDetailsList.length === 0 ? (
+                    <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-800">
+                      No company bank accounts found. Please add your bank account under <strong>Billing Details</strong>.
                     </div>
-                    <div>
-                      <span className="text-slate-400 block">A/C Number:</span>
-                      <span className="font-semibold text-slate-800">{bankAccountNo}</span>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200/60">
+                      <div>
+                        <span className="text-slate-400 block">Bank Name:</span>
+                        <span className="font-semibold text-slate-800">{bankName || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">A/C Number:</span>
+                        <span className="font-semibold text-slate-800">{bankAccountNo || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">IFSC Code:</span>
+                        <span className="font-semibold text-slate-800">{bankIfscCode || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Beneficiary:</span>
+                        <span className="font-semibold text-slate-800">{bankAccountHolder || "—"}</span>
+                      </div>
+                      {bankBranch && (
+                        <div className="col-span-2">
+                          <span className="text-slate-400 block">Branch:</span>
+                          <span className="font-semibold text-slate-800">{bankBranch}</span>
+                        </div>
+                      )}
                     </div>
-                    <div>
-                      <span className="text-slate-400 block">IFSC Code:</span>
-                      <span className="font-semibold text-slate-800">{bankIfscCode}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block">Beneficiary:</span>
-                      <span className="font-semibold text-slate-800">{bankAccountHolder}</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Terms and conditions */}
@@ -2199,7 +2349,7 @@ export default function AddInvoiceModal({
                         onChange={(e) => setPaymentMode(e.target.value)}
                         className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white font-medium h-[33px]"
                       >
-                        <option value="ICICI BANK">ICICI BANK</option>
+                        <option value="BANK TRANSFER">BANK TRANSFER</option>
                         <option value="NEFT/RTGS">NEFT / RTGS</option>
                         <option value="UPI">UPI</option>
                         <option value="CASH">CASH</option>
@@ -2239,7 +2389,6 @@ export default function AddInvoiceModal({
           </form>
         </div>
       </div>
-    </div>,
-    document.body
+    </div>
   );
 }

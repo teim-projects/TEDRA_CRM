@@ -56,6 +56,7 @@ export default function FollowUp() {
   // Follow-up form states
   const [showFollowUpForm, setShowFollowUpForm] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState(null);
+  const [followUpDefaultSiteId, setFollowUpDefaultSiteId] = useState(null);
   const [editingFollowUp, setEditingFollowUp] = useState(null);
   const [showLeadSelector, setShowLeadSelector] = useState(false);
   const [leadSearchTerm, setLeadSearchTerm] = useState("");
@@ -559,8 +560,9 @@ export default function FollowUp() {
           baseApi={BASE_API}
           token={token}
           onBack={handleCloseHistory}
-          onAddFollowUp={(lead) => {
+          onAddFollowUp={(lead, siteId = null) => {
             setSelectedLeadId(lead.id);
+            setFollowUpDefaultSiteId(siteId);
             setEditingFollowUp(null);
             setShowFollowUpForm(true);
           }}
@@ -786,16 +788,19 @@ export default function FollowUp() {
           onClose={() => {
             setShowFollowUpForm(false);
             setSelectedLeadId(null);
+            setFollowUpDefaultSiteId(null);
             setEditingFollowUp(null);
           }}
           baseApi={BASE_API}
           token={token}
           leadId={selectedLeadId}
+          defaultSiteId={followUpDefaultSiteId}
           followup={editingFollowUp}
           onSuccess={() => {
             fetchDataAndStats();
             setShowFollowUpForm(false);
             setSelectedLeadId(null);
+            setFollowUpDefaultSiteId(null);
             setEditingFollowUp(null);
           }}
           onViewHistory={(targetLead) => {

@@ -1030,7 +1030,7 @@ export default function Quotation() {
 
       return {
         "Sr No": idx + 1,
-        "Quotation No": r.quotation_no || r.quotation_number || `DS_AQUA${String(r.id).padStart(4, "0")}`,
+        "Quotation No": r.quotation_no || r.quotation_number || `Tedra${9000 + (Number(r.id) || 0)}`,
         "Date": formatExcelDate(activeVer?.created_at || r.quotation_date || r.created_at),
         "Validity (Days)": activeVer?.validity_days || r.validity_days || 8,
         "Valid Until": activeVer?.valid_until || r.valid_until || "-",

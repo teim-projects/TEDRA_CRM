@@ -119,15 +119,15 @@ class Invoice(models.Model):
         related_name='invoices', verbose_name="Selected Company Bank"
     )
 
-    # Fixed DS Aqua Company Header (default values)
-    company_name = models.CharField(max_length=255, default="D S WATER TECH PVT LTD", verbose_name="Company Name")
+    # Supplier Company Header (defaults to Tedra Automotive Solutions)
+    company_name = models.CharField(max_length=255, default="Tedra Automotive Solutions Private Limited", verbose_name="Company Name")
     company_address = models.TextField(
-        default="GROUND FLOOR BELHEKAR COMPLEX SR. NO. 156/5A, OFFICE NO. 1 MANJARI BUDRUK Pune",
+        default="Gat No. - 649, Moi-Nighoje Road, MOI, TAL-Khed, Pune - 410501",
         verbose_name="Company Address"
     )
-    company_phone = models.CharField(max_length=50, default="+919881653030", verbose_name="Company Phone")
-    company_email = models.CharField(max_length=100, default="dswatertech1@gmail.com", verbose_name="Company Email")
-    company_gstin = models.CharField(max_length=50, default="27AALCD8065C1ZJ", verbose_name="Company GSTIN")
+    company_phone = models.CharField(max_length=50, default="", blank=True, verbose_name="Company Phone")
+    company_email = models.CharField(max_length=100, default="sales@tedraauto.com", blank=True, verbose_name="Company Email")
+    company_gstin = models.CharField(max_length=50, default="27AADCT1937D1ZI", blank=True, verbose_name="Company GSTIN")
     company_state = models.CharField(max_length=50, default="27-Maharashtra", verbose_name="Company State")
 
     # Bill To
@@ -149,11 +149,11 @@ class Invoice(models.Model):
     po_number = models.CharField(max_length=100, blank=True, default='', verbose_name="PO Number")
     po_date = models.DateField(null=True, blank=True, verbose_name="PO Date")
 
-    # Pay To (Banking Information Snapshot)
-    bank_name = models.CharField(max_length=255, default='Icici Bank Limited, S. P. Pune', blank=True, verbose_name="Bank Name")
-    bank_account_no = models.CharField(max_length=50, default='645105006800', blank=True, verbose_name="Account Number")
-    bank_ifsc = models.CharField(max_length=30, default='ICIC0006451', blank=True, verbose_name="IFSC Code")
-    account_holder_name = models.CharField(max_length=255, default='D S WATER TECH PVT LTD', blank=True, verbose_name="Account Holder Name")
+    # Pay To (Banking Information Snapshot - populated from BillingDetail)
+    bank_name = models.CharField(max_length=255, default='', blank=True, verbose_name="Bank Name")
+    bank_account_no = models.CharField(max_length=50, default='', blank=True, verbose_name="Account Number")
+    bank_ifsc = models.CharField(max_length=30, default='', blank=True, verbose_name="IFSC Code")
+    account_holder_name = models.CharField(max_length=255, default='', blank=True, verbose_name="Account Holder Name")
 
     # Financial Summary
     sub_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Sub Total")
@@ -167,7 +167,7 @@ class Invoice(models.Model):
     received_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Received Amount")
     balance_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Balance Amount")
     you_saved = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="You Saved")
-    payment_mode = models.CharField(max_length=100, default='ICICI BANK', blank=True, verbose_name="Payment Mode")
+    payment_mode = models.CharField(max_length=100, default='BANK TRANSFER', blank=True, verbose_name="Payment Mode")
     previous_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Previous Balance")
     current_balance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Current Balance")
 
@@ -200,7 +200,7 @@ class Invoice(models.Model):
 class InvoiceItem(models.Model):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='items')
     item_name = models.CharField(max_length=255, verbose_name="Item Name / Description")
-    hsn_sac = models.CharField(max_length=50, default='8421', blank=True, verbose_name="HSN/SAC Code")
+    hsn_sac = models.CharField(max_length=50, default='8428', blank=True, verbose_name="HSN/SAC Code")
     quantity = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('1.00'), verbose_name="Quantity")
     unit = models.CharField(max_length=30, default='Nos', blank=True, verbose_name="Unit")
     price_per_unit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), verbose_name="Price / Unit")

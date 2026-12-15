@@ -255,6 +255,26 @@ class LeadFollowUpSerializer(serializers.ModelSerializer):
         source="lead.company_name",
         read_only=True
     )
+    site_name = serializers.CharField(
+        source="site.name",
+        read_only=True
+    )
+    site_shortcut = serializers.CharField(
+        source="site.site_shortcut",
+        read_only=True
+    )
+    site_details = serializers.SerializerMethodField()
+
+    def get_site_details(self, obj):
+        if not obj.site:
+            return None
+        return {
+            "id": obj.site.id,
+            "name": obj.site.name,
+            "site_shortcut": obj.site.site_shortcut,
+            "city": obj.site.city,
+            "state": obj.site.state,
+        }
     # Display fields
     followup_mode_display = serializers.CharField(
         source="get_followup_mode_display", 
@@ -300,6 +320,10 @@ class LeadFollowUpSerializer(serializers.ModelSerializer):
             "followup_number",
             "lead",
             "lead_company_name",
+            "site",
+            "site_name",
+            "site_shortcut",
+            "site_details",
             # Follow-up Details
             "followup_date",
             "followup_time",

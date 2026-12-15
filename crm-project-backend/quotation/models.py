@@ -126,7 +126,7 @@ class BillingDetail(models.Model):
 
 
 class Quotation(models.Model):
-    # Quotation Number: AKSN-001, AKSN-002, etc.
+    # Quotation Number: Tedra9001, Tedra9002, etc.
     quotation_no = models.CharField(max_length=50, unique=True)
     
     # ✅ Only lead field - removed customer
@@ -250,7 +250,7 @@ class Quotation(models.Model):
         return (q_date + timedelta(days=days)) < today
     
     def generate_quotation_no(self):
-        """Generate quotation number starting from DS_AQUA9001"""
+        """Generate quotation number starting from Tedra9001"""
         import re
         START_NUMBER = 9001
         max_number = 0
@@ -270,7 +270,7 @@ class Quotation(models.Model):
         else:
             new_number = max_number + 1
 
-        return f"DS_AQUA{new_number}"
+        return f"Tedra{new_number}"
     
     def save(self, *args, **kwargs):
         if not self.quotation_no:
@@ -358,11 +358,12 @@ class QuotationVersion(models.Model):
         return (v_date + timedelta(days=days)) < today
     
     def generate_version_no(self):
-        """Generate version number like DS_AQUA9001-R1"""
+        """Generate version number like Tedra9001-R1"""
+        import re
         versions = QuotationVersion.objects.filter(quotation=self.quotation)
         count = versions.count() + 1
-        q_no = (self.quotation.quotation_no or "DS_AQUA9001") if self.quotation else "DS_AQUA9001"
-        q_no = q_no.replace("AKSN-", "DS_AQUA").replace("AKSN", "DS_AQUA")
+        q_no = (self.quotation.quotation_no or "Tedra9001") if self.quotation else "Tedra9001"
+        q_no = re.sub(r"^(?:ds[_\-\s]*aqua[-_]?|aksn[-_]?)", "Tedra", str(q_no), flags=re.IGNORECASE)
         return f"{q_no}-R{count}"
     
     def save(self, *args, **kwargs):

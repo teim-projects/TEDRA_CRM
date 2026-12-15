@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { MdClose } from "react-icons/md";
+import { MdClose, MdDirectionsCar, MdLocationOn, MdPerson, MdPhone } from "react-icons/md";
 import axios from "axios";
+import { ModelDetailsSummary } from "../customers/ModelDetailsFields";
 
 const LeadDetails = ({ open, onClose, leadId, baseApi, token, onViewHistory }) => {
   const [lead, setLead] = useState(null);
+  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [products, setProducts] = useState([]);
@@ -37,17 +39,39 @@ const LeadDetails = ({ open, onClose, leadId, baseApi, token, onViewHistory }) =
         setLoading(true);
         setError("");
 
-        const response = await axios.get(`${baseApi}/lead/lead/${leadId}/`, {
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-        });
+        const headers = {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
 
-        setLead(response.data);
+        const [leadRes, siteRes] = await Promise.allSettled([
+          axios.get(`${baseApi}/lead/lead/${leadId}/`, { headers }),
+          axios.get(`${baseApi}/auth/site/?lead=${leadId}&limit=100`, { headers }),
+        ]);
+
+        if (leadRes.status === "fulfilled") {
+          setLead(leadRes.value.data);
+        } else {
+          const err = leadRes.reason;
+          setError(err?.response?.data?.message || err?.message || String(err));
+          setLead(null);
+        }
+
+        if (siteRes.status === "fulfilled") {
+          const rawSites = siteRes.value.data;
+          const siteList = Array.isArray(rawSites?.results)
+            ? rawSites.results
+            : Array.isArray(rawSites)
+            ? rawSites
+            : [];
+          setSites(siteList);
+        } else {
+          setSites([]);
+        }
       } catch (err) {
         setError(err.response?.data?.message || err.message || String(err));
         setLead(null);
+        setSites([]);
       } finally {
         setLoading(false);
       }
@@ -339,6 +363,119 @@ const LeadDetails = ({ open, onClose, leadId, baseApi, token, onViewHistory }) =
               </div>
             </div>
 
+            {/* Sites */}
+            <div className="border border-slate-200/80 rounded-lg p-4 bg-white">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-semibold text-slate-700">
+                  Sites ({sites.length})
+                </h3>
+              </div>
+              {sites.length === 0 ? (
+                <p className="text-sm text-slate-400">No sites added for this lead yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {sites.map((site) => {
+                    const siteAddress = [site.address, site.city, site.state, site.pincode]
+                      .filter(Boolean)
+                      .join(", ");
+                    const siteProducts = (Array.isArray(site.products) ? site.products : [])
+                      .map((p) => getProductName(p))
+                      .filter(Boolean);
+
+                    return (
+                      <div
+                        key={site.id}
+                        className="rounded-lg border border-slate-200/90 bg-slate-50/40 p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-900 truncate">
+                              {site.name || "—"}
+                            </div>
+                            {site.site_shortcut && (
+                              <span className="text-[10px] font-mono text-cyan-700 font-semibold bg-cyan-50 px-1.5 py-0.5 rounded inline-block mt-0.5">
+                                {site.site_shortcut}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                              (site.status || "Active") === "Active"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}
+                          >
+                            {site.status || "Active"}
+                          </span>
+                        </div>
+
+                        {(site.capacity_cars > 0 || Number(site.amount) > 0) && (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {site.capacity_cars > 0 && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                {site.capacity_cars} Cars
+                              </span>
+                            )}
+                            {Number(site.amount) > 0 ? (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                ₹{parseFloat(site.amount).toLocaleString("en-IN")}
+                              </span>
+                            ) : null}
+                          </div>
+                        )}
+
+                        <div className="space-y-1 text-xs text-slate-600">
+                          {site.site_type && (
+                            <p className="flex items-center gap-1.5 text-slate-700">
+                              <MdDirectionsCar size={14} className="text-cyan-600 shrink-0" />
+                              <span className="truncate">{site.site_type}</span>
+                            </p>
+                          )}
+                          {siteAddress && (
+                            <p className="flex items-start gap-1.5 text-slate-600">
+                              <MdLocationOn size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                              <span>{siteAddress}</span>
+                            </p>
+                          )}
+                          {(site.owner_name || site.owner_contact) && (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+                              {site.owner_name && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MdPerson size={13} className="text-slate-400" />
+                                  {site.owner_name}
+                                </span>
+                              )}
+                              {site.owner_contact && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MdPhone size={13} className="text-slate-400" />
+                                  {site.owner_contact}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {siteProducts.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {siteProducts.map((pName, idx) => (
+                              <span
+                                key={idx}
+                                className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full text-[10px] border border-blue-100"
+                              >
+                                {pName}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <ModelDetailsSummary data={site} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Follow-up History */}
             {lead.followups && lead.followups.length > 0 && (
               <div className="border border-slate-200/80 rounded-lg p-3 sm:p-4 bg-white overflow-hidden">
@@ -369,7 +506,14 @@ const LeadDetails = ({ open, onClose, leadId, baseApi, token, onViewHistory }) =
                       {lead.followups.map((fu, idx) => (
                         <tr key={fu.id || idx} className="border-t align-top hover:bg-slate-50/50 transition">
                           <td className="p-2 sm:p-2.5 font-medium">{idx + 1}</td>
-                          <td className="p-2 sm:p-2.5 whitespace-nowrap">{fu.followup_date || "—"}</td>
+                          <td className="p-2 sm:p-2.5 whitespace-nowrap">
+                            <div>{fu.followup_date || "—"}</div>
+                            {(fu.site_name || fu.site_details?.name) && (
+                              <span className="inline-block mt-0.5 text-[10px] font-semibold text-cyan-700 bg-cyan-50 border border-cyan-100 px-1.5 py-0.5 rounded">
+                                {fu.site_name || fu.site_details?.name}
+                              </span>
+                            )}
+                          </td>
                           <td className="p-2 sm:p-2.5 whitespace-nowrap">{fu.next_followup_date || "—"}</td>
                           <td className="p-2 sm:p-2.5 whitespace-nowrap">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-medium ${

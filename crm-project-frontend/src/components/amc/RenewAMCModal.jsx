@@ -153,7 +153,7 @@ export default function RenewAMCModal({
     amcContract.customer_details?.customer_code ||
     (amcContract.customer_details?.id ? `#${amcContract.customer_details.id}` : "");
 
-  const productName = amcContract.product || "Water Treatment System";
+  const productName = amcContract.product || "Car Parking System";
 
   const handleSubmit = async (e) => {
     e.preventDefault();

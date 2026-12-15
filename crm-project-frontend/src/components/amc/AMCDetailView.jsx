@@ -148,7 +148,7 @@ export default function AMCDetailView({
       .join(", ") ||
     "Site Location";
 
-  const productName = safeAmc.product || "Water Treatment System";
+  const productName = safeAmc.product || "Car Parking System";
 
   const cycles = useMemo(() => (Array.isArray(safeAmc.cycles) ? safeAmc.cycles : []), [safeAmc.cycles]);
 

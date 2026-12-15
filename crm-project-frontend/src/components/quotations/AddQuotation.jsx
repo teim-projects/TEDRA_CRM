@@ -1155,7 +1155,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
         resObj.data?.quotation_number ||
         formData.quotation_number ||
         formData.quotation_no ||
-        (savedQuotationId ? `AKSN-${String(savedQuotationId).padStart(3, "0")}` : "");
+        (savedQuotationId ? `Tedra${9000 + (Number(savedQuotationId) || 0)}` : "");
 
       window.dispatchEvent(
         new CustomEvent("newNotification", {
@@ -1980,7 +1980,7 @@ export default function AddQuotation({ id, leadData, onBack, initialCustomerId }
                           onChange={(e) =>
                             setFormData((prev) => ({ ...prev, proposal_title: e.target.value }))
                           }
-                          placeholder="e.g. 1000 LPH RO Water Plant + UV Disinfection + ATM"
+                          placeholder="e.g. Two-Post Hydraulic Stack Car Parking System (12 Cars)"
                           className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px]"
                         />
                       </div>

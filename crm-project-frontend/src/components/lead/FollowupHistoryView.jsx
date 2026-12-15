@@ -10,7 +10,8 @@ import {
   MdAdd,
   MdArrowForward,
   MdEdit,
-  MdDeleteOutline
+  MdDeleteOutline,
+  MdLocationOn
 } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
@@ -26,6 +27,8 @@ export default function FollowupHistoryView({
   refreshTrigger = 0,
 }) {
   const [currentLead, setCurrentLead] = useState(initialLead);
+  const [leadSites, setLeadSites] = useState([]);
+  const [selectedSiteId, setSelectedSiteId] = useState("all");
   const [loading, setLoading] = useState(!initialLead);
 
   // Reschedule state
@@ -43,17 +46,28 @@ export default function FollowupHistoryView({
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }), [token]);
 
-  // Fetch full lead data including followups
+  // Fetch full lead data including followups and linked sites
   const fetchLeadDetails = useCallback(async () => {
     if (!leadId || !baseApi) return;
     setLoading(true);
     try {
-      const res = await fetch(`${baseApi.replace(/\/$/, "")}/lead/lead/${leadId}/`, {
-        headers: authHeaders,
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const cleanBase = baseApi.replace(/\/$/, "");
+      const [leadRes, siteRes] = await Promise.all([
+        fetch(`${cleanBase}/lead/lead/${leadId}/`, { headers: authHeaders }),
+        fetch(`${cleanBase}/auth/site/?lead=${leadId}&limit=100`, { headers: authHeaders }),
+      ]);
+      if (leadRes.ok) {
+        const data = await leadRes.json();
         setCurrentLead(data);
+      }
+      if (siteRes.ok) {
+        const sData = await siteRes.json();
+        const sList = Array.isArray(sData?.results)
+          ? sData.results
+          : Array.isArray(sData)
+          ? sData
+          : [];
+        setLeadSites(sList);
       }
     } catch (err) {
       console.error("Error fetching lead history view:", err);
@@ -61,6 +75,10 @@ export default function FollowupHistoryView({
       setLoading(false);
     }
   }, [leadId, baseApi, authHeaders]);
+
+  useEffect(() => {
+    setSelectedSiteId("all");
+  }, [leadId]);
 
   useEffect(() => {
     fetchLeadDetails();
@@ -143,11 +161,21 @@ export default function FollowupHistoryView({
     return clean;
   };
 
-  // Follow-ups array sorted chronologically
-  const followupsList = useMemo(() => {
+  // Follow-ups array sorted chronologically & filtered by selected site
+  const allFollowupsList = useMemo(() => {
     if (!currentLead || !Array.isArray(currentLead.followups)) return [];
     return [...currentLead.followups].sort((a, b) => (a.id || 0) - (b.id || 0));
   }, [currentLead]);
+
+  const followupsList = useMemo(() => {
+    if (selectedSiteId === "all") return allFollowupsList;
+    return allFollowupsList.filter((fu) => String(fu.site || "") === String(selectedSiteId));
+  }, [allFollowupsList, selectedSiteId]);
+
+  const selectedSiteObj = useMemo(
+    () => (selectedSiteId === "all" ? null : leadSites.find((s) => String(s.id) === String(selectedSiteId)) || null),
+    [leadSites, selectedSiteId]
+  );
 
   const latestFollowup = followupsList.length > 0 ? followupsList[followupsList.length - 1] : null;
   // Clean follow-up identifier helper to avoid duplicate prefixes like FU-FL-001
@@ -358,8 +386,27 @@ export default function FollowupHistoryView({
             </p>
           </div>
 
-          {/* Top Right Controls & Status Pill */}
-          <div className="flex items-center gap-2.5 self-start sm:self-center">
+          {/* Top Right Controls, Site Filter Dropdown & Status Pill */}
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+            {/* Site Filter Dropdown */}
+            <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs">
+              <MdLocationOn size={14} className="text-sky-600 shrink-0" />
+              <select
+                value={selectedSiteId}
+                onChange={(e) => setSelectedSiteId(e.target.value)}
+                aria-label="Filter follow-up history by site"
+                className="bg-transparent text-[11px] font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="all">All Sites ({leadSites.length})</option>
+                {leadSites.map((site) => (
+                  <option key={site.id} value={String(site.id)}>
+                    {site.name}
+                    {site.site_shortcut ? ` (${site.site_shortcut})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Status Pill Badge */}
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-100 shadow-2xs">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
@@ -386,7 +433,7 @@ export default function FollowupHistoryView({
               </button>
               <button
                 type="button"
-                onClick={() => onAddFollowUp && onAddFollowUp(currentLead)}
+                onClick={() => onAddFollowUp && onAddFollowUp(currentLead, selectedSiteId !== "all" ? selectedSiteId : null)}
                 className="p-1.5 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
                 title="Add / Edit Follow-up"
               >
@@ -459,20 +506,28 @@ export default function FollowupHistoryView({
           {/* Header with Title and Add Button */}
           <div className="flex items-center justify-between pb-1">
             <div>
-              <h2 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight flex items-center gap-2">
-                <span>Complete follow-up history</span>
+              <h2 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight flex items-center gap-2 flex-wrap">
+                <span>
+                  {selectedSiteObj
+                    ? `Follow-up history — ${selectedSiteObj.name}`
+                    : "Complete follow-up history"}
+                </span>
                 <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                  {followupsList.length + 1} records
+                  {selectedSiteObj
+                    ? `${followupsList.length} follow-up${followupsList.length === 1 ? "" : "s"}`
+                    : `${followupsList.length + 1} records`}
                 </span>
               </h2>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                Numbered from lead opening to the latest discussion
+                {selectedSiteObj
+                  ? `Showing follow-up discussions recorded for ${selectedSiteObj.name}`
+                  : "Numbered from lead opening to the latest discussion"}
               </p>
             </div>
 
             <button
               type="button"
-              onClick={() => onAddFollowUp && onAddFollowUp(currentLead)}
+              onClick={() => onAddFollowUp && onAddFollowUp(currentLead, selectedSiteId !== "all" ? selectedSiteId : null)}
               className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shadow-2xs hover:shadow-xs transition-all cursor-pointer"
             >
               <MdAdd size={14} />
@@ -520,7 +575,7 @@ export default function FollowupHistoryView({
                   </span>
                   <p className="text-[11px] text-slate-600 leading-relaxed font-normal">
                     {currentLead.requirement_details || 
-                      `${currentLead.company_name} enquired about a water-treatment requirement. Initial contact details, site location and expected capacity were recorded.`}
+                      `${currentLead.company_name} enquired about a car parking system requirement. Initial contact details, site location and capacity were recorded.`}
                   </p>
                 </div>
 
@@ -538,9 +593,18 @@ export default function FollowupHistoryView({
             </div>
 
             {/* 2. Subsequent Follow-up Entries */}
+            {selectedSiteObj && followupsList.length === 0 && (
+              <div className="pl-10 pb-4">
+                <div className="bg-slate-50 rounded-xl border border-dashed border-slate-300 p-4 text-center text-slate-500 text-[11px]">
+                  No follow-ups recorded for <strong>{selectedSiteObj.name}</strong> yet.
+                </div>
+              </div>
+            )}
             {followupsList.map((fu, idx) => {
               const itemNumber = idx + 2;
               const isLast = idx === followupsList.length - 1;
+              const fuSiteLabel = fu.site_name || fu.site_details?.name || "";
+              const fuSiteCode = fu.site_shortcut || fu.site_details?.site_shortcut || "";
 
               return (
                 <div key={fu.id || idx} className="relative pl-10 pb-6 group">
@@ -565,6 +629,13 @@ export default function FollowupHistoryView({
                               : fu.followup_number.startsWith("FU-") 
                               ? fu.followup_number 
                               : `FU-${fu.followup_number}`}
+                          </span>
+                        )}
+                        {fuSiteLabel && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold bg-cyan-50 text-cyan-700 rounded border border-cyan-100">
+                            <MdLocationOn size={11} />
+                            {fuSiteLabel}
+                            {fuSiteCode ? ` (${fuSiteCode})` : ""}
                           </span>
                         )}
                         <span className="text-[10px] text-slate-400 font-normal">
@@ -601,7 +672,7 @@ export default function FollowupHistoryView({
                         Discussion
                       </span>
                       <p className="text-[11px] text-slate-600 leading-relaxed font-normal">
-                        {fu.discussion_summary || fu.remarks || "Spoke with customer regarding water quality, flow rate capacity, operating hours and requirement checklist."}
+                        {fu.discussion_summary || fu.remarks || "Spoke with customer regarding site dimensions, car capacity, pit depth and requirement checklist."}
                       </p>
                     </div>
 
@@ -615,7 +686,7 @@ export default function FollowupHistoryView({
                         {fu.commitment_us || 
                          fu.commitment_client || 
                          fu.additional_remarks || 
-                         "Share requirement checklist and collect source-water report."}
+                         "Share requirement checklist and collect site layout dimensions."}
                       </p>
                     </div>
 
@@ -672,7 +743,7 @@ export default function FollowupHistoryView({
                 <span className="font-semibold text-slate-900 text-right line-clamp-2">
                   {Array.isArray(currentLead.product_interested) && currentLead.product_interested.length > 0
                     ? currentLead.product_interested.map(p => (typeof p === 'object' ? p.name : p)).join(", ")
-                    : (currentLead.requirement_details || "Industrial water-treatment system")}
+                    : (currentLead.requirement_details || "Automated Car Parking System")}
                 </span>
               </div>
 

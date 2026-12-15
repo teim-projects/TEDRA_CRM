@@ -21,6 +21,10 @@ const defaultSelectStyles = {
     borderRadius: "0.5rem",
     zIndex: 9999,
   }),
+  menuPortal: (base) => ({
+    ...base,
+    zIndex: 10050,
+  }),
 };
 
 /**
@@ -47,6 +51,7 @@ export default function AsyncSearchSelect({
   className = "text-sm",
   noOptionsMessage,
   name,
+  menuPortalTarget = null,
 }) {
   const [inputValue, setInputValue] = useState("");
   const [searchedOptions, setSearchedOptions] = useState([]);
@@ -193,6 +198,8 @@ export default function AsyncSearchSelect({
         placeholder={placeholder}
         className={className}
         styles={styles}
+        menuPortalTarget={menuPortalTarget}
+        menuPosition={menuPortalTarget ? "fixed" : "absolute"}
         noOptionsMessage={
           noOptionsMessage ||
           (({ inputValue: q }) =>

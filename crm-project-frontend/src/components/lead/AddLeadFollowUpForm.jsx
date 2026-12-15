@@ -6,6 +6,7 @@ import { RxCross2 } from "react-icons/rx";
 
 // Initial form state definition
 const INITIAL_FORM_DATA = {
+  site: "",
   followup_date: "",
   followup_time: "",
   followup_mode: "",
@@ -36,6 +37,7 @@ export default function AddLeadFollowUpForm({
   onSuccess,
   baseApi,
   leadId,
+  defaultSiteId = null,
   followup = null,
   onViewHistory,
 }) {
@@ -48,6 +50,8 @@ export default function AddLeadFollowUpForm({
   const [loading, setLoading] = useState(false);
   const [faqLoading, setFaqLoading] = useState(false);
   const [leadData, setLeadData] = useState(null);
+  const [leadSites, setLeadSites] = useState([]);
+  const [loadingSites, setLoadingSites] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [amountTouched, setAmountTouched] = useState(false);
 
@@ -135,6 +139,7 @@ export default function AddLeadFollowUpForm({
     setFormData({ ...INITIAL_FORM_DATA });
     setFaqAnswers({});
     setLeadData(null);
+    setLeadSites([]);
     setIsEditMode(false);
     setProductInterested([]);
     setAmountTouched(false);
@@ -248,21 +253,36 @@ export default function AddLeadFollowUpForm({
     return () => controller.abort();
   }, [open, PRODUCT_API_URL, token]);
 
-  // Fetch lead data
+  // Fetch lead data and linked sites
   const fetchLead = useCallback(async () => {
     if (!open || !leadId) return;
+    setLoadingSites(true);
     try {
-      const res = await fetch(`${BASE_API}/lead/lead/${leadId}/`, {
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
+      const headers = {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
 
-      if (!res.ok) throw new Error("Failed to load lead");
+      const [leadRes, siteRes] = await Promise.all([
+        fetch(`${BASE_API}/lead/lead/${leadId}/`, { headers }),
+        fetch(`${BASE_API}/auth/site/?lead=${leadId}&limit=100`, { headers }),
+      ]);
 
-      const data = await res.json();
+      if (!leadRes.ok) throw new Error("Failed to load lead");
+
+      const data = await leadRes.json();
       setLeadData(data);
+
+      let siteList = [];
+      if (siteRes.ok) {
+        const sData = await siteRes.json();
+        siteList = Array.isArray(sData?.results)
+          ? sData.results
+          : Array.isArray(sData)
+          ? sData
+          : [];
+      }
+      setLeadSites(siteList);
 
       // Load products from lead - storing product names
       if (data.product_interested && Array.isArray(data.product_interested)) {
@@ -279,16 +299,27 @@ export default function AddLeadFollowUpForm({
       }
 
       if (!followup) {
+        const preferredSite =
+          defaultSiteId && siteList.some((s) => String(s.id) === String(defaultSiteId))
+            ? String(defaultSiteId)
+            : siteList.length === 1
+            ? String(siteList[0].id)
+            : "";
+
         setFormData((prev) => ({
           ...prev,
           current_stage: data.pipeline_stage || prev.current_stage,
+          site: prev.site || preferredSite,
         }));
       }
     } catch (err) {
       console.error("Lead fetch error:", err);
       setLeadData(null);
+      setLeadSites([]);
+    } finally {
+      setLoadingSites(false);
     }
-  }, [open, leadId, BASE_API, token, followup]);
+  }, [open, leadId, BASE_API, token, followup, defaultSiteId]);
 
   useEffect(() => {
     fetchLead();
@@ -318,6 +349,7 @@ export default function AddLeadFollowUpForm({
     if (followup) {
       setIsEditMode(true);
       setFormData({
+        site: followup.site ? String(followup.site) : "",
         followup_date: followup.followup_date || "",
         followup_time: followup.followup_time || "",
         followup_mode: followup.followup_mode || "",
@@ -424,6 +456,11 @@ export default function AddLeadFollowUpForm({
       return false;
     }
 
+    if (leadSites.length > 0 && !formData.site) {
+      Swal.fire({ icon: "error", title: "Validation", text: "Please select which site this follow-up is for" });
+      return false;
+    }
+
     if (!formData.followup_date) {
       Swal.fire({ icon: "error", title: "Validation", text: "Follow-up date is required" });
       return false;
@@ -468,6 +505,7 @@ export default function AddLeadFollowUpForm({
       const payload = {
         lead: leadId,
         ...formData,
+        site: formData.site ? Number(formData.site) : null,
         followup_time: formData.followup_time || null,
         move_to_stage: formData.move_to_stage || null,
         decision_maker_contacted: formData.decision_maker_contacted || null,
@@ -612,6 +650,33 @@ export default function AddLeadFollowUpForm({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4 pb-1 border-b border-slate-200">
                   FOLLOW-UP DETAILS
                 </h3>
+                <div className="mb-4">
+                  <label className="text-xs font-semibold text-slate-600 mb-1.5 block">
+                    Site {leadSites.length > 0 && <span className="text-red-500">*</span>}
+                  </label>
+                  <select
+                    name="site"
+                    value={formData.site}
+                    onChange={handleChange}
+                    disabled={loadingSites}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white text-sm"
+                  >
+                    <option value="">
+                      {loadingSites
+                        ? "Loading sites..."
+                        : leadSites.length === 0
+                        ? "No sites added for this lead"
+                        : "Select site for this follow-up"}
+                    </option>
+                    {leadSites.map((s) => (
+                      <option key={s.id} value={String(s.id)}>
+                        {s.name}
+                        {s.site_shortcut ? ` (${s.site_shortcut})` : ""}
+                        {s.city ? ` - ${s.city}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 mb-1.5 block">

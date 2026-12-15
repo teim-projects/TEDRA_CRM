@@ -60,6 +60,7 @@ export default function Lead() {
 
   const [showLeadFollowUp, setShowLeadFollowUp] = useState(false);
   const [followUpLeadId, setFollowUpLeadId] = useState(null);
+  const [followUpDefaultSiteId, setFollowUpDefaultSiteId] = useState(null);
 
   // Follow-up history states
   const [selectedHistoryLead, setSelectedHistoryLead] = useState(null);
@@ -739,8 +740,9 @@ export default function Lead() {
           baseApi={BASE_API}
           token={token}
           onBack={handleCloseHistory}
-          onAddFollowUp={(lead) => {
+          onAddFollowUp={(lead, siteId = null) => {
             setFollowUpLeadId(lead.id);
+            setFollowUpDefaultSiteId(siteId);
             setShowLeadFollowUp(true);
           }}
           onRefreshList={() => {
@@ -931,12 +933,17 @@ export default function Lead() {
 
       <AddLeadFollowUpForm
         open={showLeadFollowUp}
-        onClose={() => setShowLeadFollowUp(false)}
+        onClose={() => {
+          setShowLeadFollowUp(false);
+          setFollowUpDefaultSiteId(null);
+        }}
         baseApi={BASE_API}
         token={token}
         leadId={followUpLeadId}
+        defaultSiteId={followUpDefaultSiteId}
         onViewHistory={(targetLead) => {
           setShowLeadFollowUp(false);
+          setFollowUpDefaultSiteId(null);
           setSelectedHistoryLead(targetLead);
           setSelectedHistoryLeadId(targetLead.id);
           setSearchParams((prev) => {
@@ -949,6 +956,7 @@ export default function Lead() {
           fetchData();
           setShowLeadFollowUp(false);
           setFollowUpLeadId(null);
+          setFollowUpDefaultSiteId(null);
         }}
       />
 

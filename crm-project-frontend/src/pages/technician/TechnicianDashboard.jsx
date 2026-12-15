@@ -347,7 +347,7 @@ export default function TechnicianDashboard() {
                 </div>
                 <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                   <span className="font-semibold text-slate-800">
-                    {activeNow[0].equipment || "Water Treatment Plant"}
+                    {activeNow[0].equipment || "Car Parking System"}
                   </span>
                   {activeNow[0].customer_address && (
                     <span className="text-slate-500 truncate max-w-sm">
@@ -737,7 +737,7 @@ export default function TechnicianDashboard() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                       <div className="flex items-center gap-1 font-medium">
                         <Wrench className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="font-semibold text-slate-700">{srv.equipment || "Water Treatment Plant"}</span>
+                        <span className="font-semibold text-slate-700">{srv.equipment || "Car Parking System"}</span>
                         {srv.serial_number && (
                           <span className="text-[11px] text-slate-400 font-mono">
                             ({srv.serial_number})
@@ -910,7 +910,7 @@ export default function TechnicianDashboard() {
                     <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
                       <span className="font-mono text-cyan-700 font-semibold">{srv.service_number}</span>
                       <span>•</span>
-                      <span className="truncate">{srv.equipment || "Water System"}</span>
+                      <span className="truncate">{srv.equipment || "Parking System"}</span>
                     </div>
                   </div>
 

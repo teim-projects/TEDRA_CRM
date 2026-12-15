@@ -446,7 +446,7 @@ export default function AddServiceForm({
               {service ? "Edit Service" : "Add Service"}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Record on-demand repair, inspection, water test, or one-time maintenance service
+              Record on-demand repair, inspection, hydraulic check, or one-time maintenance service
             </p>
           </div>
           <button
@@ -938,7 +938,7 @@ export default function AddServiceForm({
                 <textarea
                   name="description"
                   rows={2}
-                  placeholder="e.g. Product water flow reduced and high pressure pump cycling intermittently..."
+                  placeholder="e.g. Platform lifting slower than normal or limit switch sensor fault..."
                   value={formData.description}
                   onChange={handleChange}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white leading-relaxed"

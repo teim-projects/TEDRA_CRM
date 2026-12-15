@@ -337,7 +337,7 @@ export default function CompleteVisitModal({ service, isOpen, onClose, onSuccess
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
             <div>
               <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Equipment</span>
-              <span className="font-semibold text-slate-700">{service.equipment || "Water Treatment System"}</span>
+              <span className="font-semibold text-slate-700">{service.equipment || "Car Parking System"}</span>
             </div>
             {service.serial_number && (
               <div className="text-right">

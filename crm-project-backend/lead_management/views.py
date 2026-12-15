@@ -403,7 +403,7 @@ class LeadViewSet(viewsets.ModelViewSet):
                 'converted_to_customer',
                 'referred_by_customer',
             )
-            .prefetch_related('followups', 'quotations')
+            .prefetch_related('followups', 'followups__site', 'followups__created_by', 'quotations')
             .annotate(
                 followup_priority=Case(
                     When(followup_date=today, then=Value(3)),
@@ -1320,7 +1320,7 @@ class LeadFollowUpViewSet(viewsets.ModelViewSet):
         user = self.request.user
         qs = (
             LeadFollowUp.objects
-            .select_related("lead", "created_by")
+            .select_related("lead", "site", "created_by")
             .prefetch_related("faq_answers__faq")
         )
         if not is_admin_or_subadmin(user):
@@ -1332,6 +1332,9 @@ class LeadFollowUpViewSet(viewsets.ModelViewSet):
         lead_id = self.request.query_params.get("lead")
         if lead_id:
             qs = qs.filter(lead_id=lead_id)
+        site_id = self.request.query_params.get("site")
+        if site_id:
+            qs = qs.filter(site_id=site_id)
         return qs
 
     def perform_create(self, serializer):

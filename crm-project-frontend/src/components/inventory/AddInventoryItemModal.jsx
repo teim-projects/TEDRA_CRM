@@ -266,7 +266,7 @@ export default function AddInventoryItemModal({
                   type="text"
                   value={formData.capacity}
                   onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
-                  placeholder="e.g. 50 LPH / 100 GPD / 500 Liters / 2 HP"
+                  placeholder="e.g. 2000 KG / 2.2 kW / 3 Phase / 150 Bar"
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
                 />
               </div>

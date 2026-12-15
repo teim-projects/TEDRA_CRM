@@ -121,10 +121,10 @@ export default function ServiceDetailView({
       // fallback
     }
     return [
-      { id: 1, title: "Pre-inspection & feed water pressure check", completed: true, time: "10:45 AM" },
-      { id: 2, title: "Pre-filter & membrane inspection", completed: true, time: "11:15 AM" },
-      { id: 3, title: "Component replacement & chemical flush", completed: currentService?.status === "completed", time: "12:30 PM" },
-      { id: 4, title: "Post-service TDS calibration & leak test", completed: currentService?.status === "completed", time: "01:05 PM" },
+      { id: 1, title: "Pre-inspection & hydraulic pressure check", completed: true, time: "10:45 AM" },
+      { id: 2, title: "Limit switch, safety sensor & interlock inspection", completed: true, time: "11:15 AM" },
+      { id: 3, title: "Component replacement & lubrication service", completed: currentService?.status === "completed", time: "12:30 PM" },
+      { id: 4, title: "Post-service load & cycle test", completed: currentService?.status === "completed", time: "01:05 PM" },
       { id: 5, title: "Customer sign-off & service report", completed: currentService?.status === "completed", time: "01:20 PM" },
     ];
   });
@@ -2566,7 +2566,7 @@ export default function ServiceDetailView({
                   required
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="e.g. Test feed water pressure & pump cycle"
+                  placeholder="e.g. Test hydraulic pressure & limit switch cycle"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px]"
                 />
               </div>
@@ -2720,7 +2720,7 @@ export default function ServiceDetailView({
                   type="text"
                   value={editDetailsForm.equipment}
                   onChange={(e) => setEditDetailsForm((prev) => ({ ...prev, equipment: e.target.value }))}
-                  placeholder="e.g. Demineralization (DM) Plant 1500 LPH"
+                  placeholder="e.g. Two-Post Hydraulic Stack Parking System"
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                 />
               </div>

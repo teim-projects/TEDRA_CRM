@@ -366,6 +366,14 @@ class LeadFollowUp(models.Model):
         on_delete=models.CASCADE,
         related_name='followups'
     )
+    site = models.ForeignKey(
+        'api.SiteManagement',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lead_followups',
+        verbose_name="Site"
+    )
     
     # Follow-up Number (per lead)
     followup_number = models.CharField(

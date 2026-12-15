@@ -484,7 +484,7 @@ export default function DynamicSectionBuilder({
     } else if (type === "note") {
       newBlock = {
         ...newBlock,
-        content: "Please note: Feed-water analysis and site readiness are required before dispatch.",
+        content: "Please note: Final civil pit/slab measurements and site readiness are required before dispatch.",
       };
     } else if (type === "bullets") {
       newBlock = {
@@ -1334,7 +1334,7 @@ export default function DynamicSectionBuilder({
                                   rows={2}
                                   value={blk.content || ""}
                                   onChange={(e) => handleUpdateBlock(sIdx, bIdx, "content", e.target.value)}
-                                  placeholder="e.g. RO permeate quality and recovery cannot be guaranteed independently of feed-water analysis..."
+                                  placeholder="e.g. Smooth operation depends on stable 3-phase power supply and clean pit drainage..."
                                   className="w-full text-xs p-2.5 border border-amber-300 rounded-lg bg-amber-50/60 text-amber-950 focus:ring-1 focus:ring-amber-500 focus:border-amber-500"
                                 />
                               </div>

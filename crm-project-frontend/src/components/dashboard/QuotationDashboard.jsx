@@ -389,7 +389,7 @@ export default function QuotationDashboard({ quotations = [], isLoading = false 
                   return (
                     <tr key={row.id || idx} className="hover:bg-slate-50/40 transition">
                       <td className="py-2.5 pl-2 pr-3 text-slate-900 font-bold">
-                        {row.quotation_no || `AKSN-${row.id}`}
+                        {row.quotation_no || `Tedra${9000 + (Number(row.id) || 0)}`}
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="font-semibold text-slate-800 block">

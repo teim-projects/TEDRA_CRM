@@ -262,7 +262,7 @@ export default function ProjectDetailView({
   const primaryProductTitle =
     productsList.length > 0
       ? resolveProductName(productsList[0])
-      : project.project_code || "Water Treatment Project";
+      : project.project_code || "Car Parking Project";
 
   const customerName =
     project.customer_details?.company_name ||
@@ -758,7 +758,7 @@ export default function ProjectDetailView({
                 </span>
                 <p className="text-[11px] text-slate-600 leading-relaxed font-normal whitespace-pre-wrap">
                   {project.project_scope_requirements ||
-                    "Industrial reverse-osmosis system configuration, high-pressure pump setup, pre-filtration media, membrane housings, piping manifold, testing & commissioning."}
+                    "Automated car parking system configuration, structural steel fabrication, hydraulic/motor drive assembly, control panel wiring, testing & commissioning."}
                 </p>
 
                 {/* Products Discussed Pills matching FollowupHistoryView */}
@@ -790,12 +790,12 @@ export default function ProjectDetailView({
                 </span>
                 <p className="text-[11px] text-slate-700 leading-relaxed font-medium">
                   {activeIdx === 0 && "Coordinate site survey with client and dispatch pre-installation checklist."}
-                  {activeIdx === 1 && "Complete site verification report and final electrical & plumbing readiness checklist."}
-                  {activeIdx === 2 && "Finalize Bill of Materials (BOM), procure RO membranes and high-pressure vessel components."}
+                  {activeIdx === 1 && "Complete site verification report and final civil pit & 3-phase power readiness checklist."}
+                  {activeIdx === 2 && "Finalize Bill of Materials (BOM), procure hydraulic cylinders, drive motors, and control components."}
                   {activeIdx === 3 && "Generate gate pass & dispatch consignment to customer site with transit tracking."}
                   {activeIdx === 4 && "Verify physical delivery on-site, inspect consignment against delivery challan."}
-                  {activeIdx === 5 && "Service technicians to complete pipeline integration, electrical wiring, and plumbing."}
-                  {activeIdx === 6 && "Conduct pure-water flow rate test, TDS calibration, and pressure-drop verification."}
+                  {activeIdx === 5 && "Service technicians to complete mechanical erection, electrical wiring, and hydraulic integration."}
+                  {activeIdx === 6 && "Conduct load testing, safety sensor calibration, and cycle-time verification."}
                   {activeIdx === 7 && "Handover operational manual, signed customer acceptance form, and start AMC contract."}
                 </p>
               </div>
