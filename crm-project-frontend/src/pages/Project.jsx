@@ -400,12 +400,23 @@ export default function Project() {
       key: "product",
       label: "Product(s)",
       render: (r) => {
-        const rawProds = Array.isArray(r.product) ? r.product : r.product ? [r.product] : [];
+        const rawProds =
+          Array.isArray(r.product_items) && r.product_items.length > 0
+            ? r.product_items.map((i) => i?.name).filter(Boolean)
+            : Array.isArray(r.product)
+            ? r.product
+            : r.product
+            ? [r.product]
+            : [];
         if (rawProds.length === 0) return <span className="text-slate-400 text-xs whitespace-nowrap block">-</span>;
         const resolvedNames = rawProds.map(resolveProductName).filter(Boolean).join(", ");
+        const displayLabel =
+          rawProds.length > 1
+            ? `${resolveProductName(rawProds[0])} +${rawProds.length - 1}`
+            : resolvedNames;
         return (
           <span className="text-slate-700 text-xs block truncate max-w-[140px] mx-auto cursor-default" title={resolvedNames}>
-            {resolvedNames || "-"}
+            {displayLabel || "-"}
           </span>
         );
       },

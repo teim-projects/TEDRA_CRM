@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
-from lead_management.serializers import CustomerSerializer, ProjectSerializer
+from lead_management.serializers import CustomerSerializer, ProjectSerializer, normalize_product_items
 from api.serializers import CustomUserDetailsSerializer, SiteSerializers
 from technician.models import TechnicianActivity
 
@@ -26,6 +26,7 @@ class ServiceVisitNoteSerializer(serializers.ModelSerializer):
         name = f"{obj.technician.first_name} {obj.technician.last_name}".strip()
         return name or getattr(obj.technician, 'username', None) or obj.technician.email
 from .models import AMCContract, AMCCycle, AMCStatus, AMCService, AMCVisit, ServiceStatus, ServicePriority, ServiceAttachment
+from technician.approval_utils import build_approval_summary, prune_unassigned_approvals
 
 
 class ServiceAttachmentSerializer(serializers.ModelSerializer):
@@ -174,7 +175,7 @@ def generate_amc_visits_for_contract(amc, cycle=None, user=None):
             visit_index=v_idx,
             customer=amc.customer,
             project=amc.project,
-            equipment=amc.product,
+            equipment=(amc.product or '')[:255],
             visit_date=v_date,
             visit_address=site_addr,
             latitude=getattr(cycle_obj, 'latitude', None) or getattr(amc, 'latitude', None),
@@ -231,6 +232,9 @@ class AMCContractSerializer(serializers.ModelSerializer):
         model = AMCContract
         fields = "__all__"
         read_only_fields = ('id', 'contract_id', 'created_at', 'updated_at')
+        extra_kwargs = {
+            'product': {'required': False, 'allow_blank': True},
+        }
 
     @transaction.atomic
     def create(self, validated_data):
@@ -239,8 +243,16 @@ class AMCContractSerializer(serializers.ModelSerializer):
         if user and "created_by" not in validated_data:
             validated_data["created_by"] = user
 
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if items and not validated_data.get("product"):
+                validated_data["product"] = ", ".join(it["name"] for it in items)
+
         if "product" in validated_data:
             validated_data["product"] = _resolve_amc_product_name(validated_data["product"])
+        elif not validated_data.get("product"):
+            validated_data["product"] = ""
 
         start_date = validated_data.get("start_date")
         end_date = validated_data.get("end_date")
@@ -297,6 +309,12 @@ class AMCContractSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if "product" not in validated_data:
+                validated_data["product"] = ", ".join(it["name"] for it in items)
+
         if "product" in validated_data:
             validated_data["product"] = _resolve_amc_product_name(validated_data["product"])
 
@@ -330,6 +348,7 @@ class AMCContractSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         if instance.product:
             data["product"] = _resolve_amc_product_name(instance.product)
+        data["product_items"] = normalize_product_items(getattr(instance, "product_items", None))
         return data
 
 
@@ -350,6 +369,8 @@ class AMCServiceSerializer(serializers.ModelSerializer):
     notes = ServiceVisitNoteSerializer(source='technician_activities', many=True, read_only=True)
     attachments = ServiceAttachmentSerializer(many=True, read_only=True)
     issued_inventory = serializers.SerializerMethodField()
+    technician_approvals = serializers.SerializerMethodField()
+    approval_summary = serializers.SerializerMethodField()
 
     def _resolve_site(self, obj):
         if getattr(obj, 'site', None):
@@ -378,6 +399,22 @@ class AMCServiceSerializer(serializers.ModelSerializer):
     def get_issued_inventory(self, obj):
         return _serialize_issued_inventory(obj)
 
+    def _get_approval_payload(self, obj):
+        cache_attr = '_cached_approval_payload'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        req = self.context.get('request') if self.context else None
+        uid = getattr(req.user, 'id', None) if req and getattr(req, 'user', None) and req.user.is_authenticated else None
+        payload = build_approval_summary(obj, current_user_id=uid)
+        setattr(obj, cache_attr, payload)
+        return payload
+
+    def get_technician_approvals(self, obj):
+        return self._get_approval_payload(obj)['technician_approvals']
+
+    def get_approval_summary(self, obj):
+        return self._get_approval_payload(obj)['approval_summary']
+
     class Meta:
         model = AMCService
         fields = "__all__"
@@ -389,6 +426,11 @@ class AMCServiceSerializer(serializers.ModelSerializer):
         user = request.user if request and request.user.is_authenticated else None
         if user and "created_by" not in validated_data:
             validated_data["created_by"] = user
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if items and not validated_data.get("equipment"):
+                validated_data["equipment"] = ", ".join(it["name"] for it in items)[:255]
         if not validated_data.get("site"):
             if validated_data.get("amc_contract") and getattr(validated_data["amc_contract"], "site", None):
                 validated_data["site"] = validated_data["amc_contract"].site
@@ -402,13 +444,23 @@ class AMCServiceSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        validated_data.pop('site', None)
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if items and "equipment" not in validated_data:
+                validated_data["equipment"] = ", ".join(it["name"] for it in items)[:255]
         technicians_data = validated_data.pop('technicians', None)
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if not instance.site:
+            if instance.amc_contract and getattr(instance.amc_contract, "site", None):
+                instance.site = instance.amc_contract.site
+            elif instance.project and getattr(instance.project, "site", None):
+                instance.site = instance.project.site
         instance.save()
         if technicians_data is not None:
             instance.technicians.set(technicians_data)
+        prune_unassigned_approvals(instance, 'service')
         return instance
 
 
@@ -429,6 +481,8 @@ class AMCVisitSerializer(serializers.ModelSerializer):
     notes = ServiceVisitNoteSerializer(source='technician_activities', many=True, read_only=True)
     attachments = ServiceAttachmentSerializer(many=True, read_only=True)
     issued_inventory = serializers.SerializerMethodField()
+    technician_approvals = serializers.SerializerMethodField()
+    approval_summary = serializers.SerializerMethodField()
 
     def get_site_details(self, obj):
         site_obj = getattr(obj, 'site', None)
@@ -460,6 +514,22 @@ class AMCVisitSerializer(serializers.ModelSerializer):
     def get_issued_inventory(self, obj):
         return _serialize_issued_inventory(obj)
 
+    def _get_approval_payload(self, obj):
+        cache_attr = '_cached_approval_payload'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        req = self.context.get('request') if self.context else None
+        uid = getattr(req.user, 'id', None) if req and getattr(req, 'user', None) and req.user.is_authenticated else None
+        payload = build_approval_summary(obj, current_user_id=uid)
+        setattr(obj, cache_attr, payload)
+        return payload
+
+    def get_technician_approvals(self, obj):
+        return self._get_approval_payload(obj)['technician_approvals']
+
+    def get_approval_summary(self, obj):
+        return self._get_approval_payload(obj)['approval_summary']
+
     class Meta:
         model = AMCVisit
         fields = "__all__"
@@ -487,4 +557,5 @@ class AMCVisitSerializer(serializers.ModelSerializer):
         instance.save()
         if technicians_data is not None:
             instance.technicians.set(technicians_data)
+        prune_unassigned_approvals(instance, 'visit')
         return instance

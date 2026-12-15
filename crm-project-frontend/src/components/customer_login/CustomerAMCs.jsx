@@ -13,8 +13,10 @@ import {
   FileText,
   ExternalLink,
   UserCheck,
+  Wrench,
 } from "lucide-react";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import ProductsPricingCard from "../common/ProductsPricingCard";
 import {
   collectAssignedTechnicians,
   fetchCustomerPortal,
@@ -200,6 +202,15 @@ export default function CustomerAMCs() {
               <span>Back to My AMCs</span>
             </button>
           </div>
+
+          {/* Products & Pricing */}
+          <ProductsPricingCard
+            title="Products & Pricing"
+            productItems={selectedAmc.product_items || []}
+            fallbackNames={selectedAmc.product}
+            canEdit={false}
+            valueLabel="Contract Products Total"
+          />
 
           {/* AMC CYCLES & RENEWALS AT TOP (Click any cycle to switch visit schedule) */}
           {sortedCycles.length > 0 && (
@@ -469,6 +480,63 @@ export default function CustomerAMCs() {
               </div>
             )}
           </div>
+
+          {Array.isArray(selectedAmc.linked_services) && selectedAmc.linked_services.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-amber-600" />
+                <span>Linked & Urgent Services ({selectedAmc.linked_services.length})</span>
+              </h2>
+              <div className="space-y-2.5">
+                {selectedAmc.linked_services.map((srv) => {
+                  const srvTechs = collectAssignedTechnicians(srv);
+                  return (
+                    <div
+                      key={srv.id}
+                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <span className="font-mono text-[11px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
+                            {srv.service_number}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {srv.service_type_display || srv.service_type}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            {srv.priority_display || srv.priority}
+                          </span>
+                        </div>
+                        <StatusBadge status={srv.status} label={srv.status_display} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          Date: {formatPortalDate(srv.service_date)}
+                        </span>
+                        {srv.completion_date && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Completed: {formatPortalDate(srv.completion_date)}
+                          </span>
+                        )}
+                      </div>
+                      {srvTechs.length > 0 && (
+                        <TechnicianListCard people={srvTechs} compact />
+                      )}
+                      {(srv.description || srv.resolution_notes) && (
+                        <p className="text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200/70">
+                          {srv.resolution_notes ? (
+                            <><strong className="text-emerald-800">Work Done:</strong> {srv.resolution_notes}</>
+                          ) : srv.description}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {(selectedAmc.scope_of_support || selectedAmc.site_address) && (
             <div className="p-4 rounded-xl border border-slate-200/80 space-y-2 text-xs">

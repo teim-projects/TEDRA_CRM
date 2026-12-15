@@ -637,8 +637,11 @@ export default function AddInvoiceModal({
     if (cust.id) setSelectedCustomerId(cust.id);
     if (proj.project_code) setPoNumber(proj.project_code);
 
-    // Extract product(s) robustly from string, array of strings, or array of objects
-    let raw = proj.product;
+    // Extract product(s) robustly from product_items, string, array of strings, or array of objects
+    let raw =
+      Array.isArray(proj.product_items) && proj.product_items.length > 0
+        ? proj.product_items
+        : proj.product;
     if (!raw && cust.product_purchased) raw = cust.product_purchased;
 
     let parsed = [];
@@ -662,6 +665,7 @@ export default function AddInvoiceModal({
       let name = "";
       let rate = null;
       let qty = 1;
+      let prodId = null;
 
       if (typeof item === "string" && item.trim()) {
         name = item.trim();
@@ -669,8 +673,11 @@ export default function AddInvoiceModal({
         name = String(item);
       } else if (typeof item === "object" && item !== null) {
         name = item.product || item.product_name || item.name || "";
-        if (item.value || item.price || item.unit_price) {
-          rate = parseFloat(item.value || item.price || item.unit_price);
+        prodId = item.product_id || null;
+        const rawRate = item.value ?? item.price ?? item.unit_price;
+        if (rawRate !== undefined && rawRate !== null && rawRate !== "") {
+          const parsedRate = parseFloat(rawRate);
+          if (!Number.isNaN(parsedRate)) rate = parsedRate;
         }
         if (item.quantity || item.qty) {
           qty = parseFloat(item.quantity || item.qty) || 1;
@@ -678,7 +685,9 @@ export default function AddInvoiceModal({
       }
 
       if (name) {
-        const catalogProd = findCatalogProduct(name);
+        const catalogProd =
+          (prodId && products.find((p) => String(p.id) === String(prodId))) ||
+          findCatalogProduct(name);
         const resolvedName = catalogProd ? catalogProd.name : name;
         const projVal = parseFloat(proj.project_value) || 0;
         if (rate === null || Number.isNaN(rate)) {
@@ -859,6 +868,49 @@ export default function AddInvoiceModal({
     setPoNumber(opt.contractCode);
     if (opt.startDate) setPoDate(opt.startDate);
 
+    const amcProductItems = Array.isArray(contract?.product_items)
+      ? contract.product_items.filter((i) => i && (i.name || i.product_name || i.product))
+      : [];
+
+    if (amcProductItems.length > 0) {
+      setItems(
+        amcProductItems.map((entry) => {
+          const rawName = entry.name || entry.product_name || entry.product || "";
+          const catalogProd =
+            (entry.product_id &&
+              products.find((p) => String(p.id) === String(entry.product_id))) ||
+            findCatalogProduct(rawName);
+          const resolvedProd = catalogProd ? catalogProd.name : rawName;
+          const gstRate = parseFloat(catalogProd?.gst_percentage) || 18;
+          const qty = parseFloat(entry.quantity ?? entry.qty) || 1;
+          const unitRate =
+            entry.price !== undefined && entry.price !== null && entry.price !== ""
+              ? parseFloat(entry.price) || 0
+              : parseFloat(catalogProd?.unit_price) || 0;
+          const taxable = parseFloat((qty * unitRate).toFixed(2));
+          const gstAmt = parseFloat(((taxable * gstRate) / 100).toFixed(2));
+          return {
+            product_id: catalogProd?.id || entry.product_id || "",
+            item_name: resolvedProd
+              ? `ANNUAL MAINTENANCE CONTRACT - ${resolvedProd}`
+              : "ANNUAL MAINTENANCE CONTRACT",
+            description: `Contract ID: ${opt.contractCode} (${opt.cycleLabel}) | Product: ${resolvedProd} | Period: ${opt.startDate} to ${opt.endDate} | Frequency: ${opt.frequency} | Total Visits: ${opt.noOfVisits} Visits`,
+            hsn_sac: catalogProd?.hsn_sac_code || "9987",
+            quantity: qty,
+            unit: catalogProd?.uom || "YR",
+            price_per_unit: unitRate,
+            discount_percent: 0,
+            discount_amount: 0,
+            gst_rate: gstRate,
+            gst_amount: gstAmt,
+            taxable_amount: taxable,
+            total_amount: parseFloat((taxable + gstAmt).toFixed(2)),
+          };
+        })
+      );
+      return;
+    }
+
     const rawProd =
       (opt.product && opt.product !== "Car Parking System" ? opt.product : "") ||
       contract?.product ||
@@ -942,7 +994,12 @@ export default function AddInvoiceModal({
     }
 
     // Equipment / product name strictly from Service or linked Project/Catalog
+    const srvProductItems = Array.isArray(srv.product_items)
+      ? srv.product_items.filter((i) => i && (i.name || i.product_name || i.product))
+      : [];
+
     const rawEquip =
+      srvProductItems.map((i) => i.name || i.product_name || i.product).join(", ") ||
       srv.equipment ||
       srv.product ||
       srv.project_details?.product ||
@@ -959,23 +1016,59 @@ export default function AddInvoiceModal({
 
     const srvTypeDisplay = srv.visit_type_display || srv.service_type || "Maintenance Service";
 
-    setItems([
-      {
-        product_id: catalogProd?.id || "",
-        item_name: `SERVICE & REPAIR - ${equip}`,
-        description: `Job / Visit #: ${srvNum} | Equipment: ${equip} | Service Type: ${srvTypeDisplay} | Date: ${srv.visit_date || srv.service_date || ''}`,
-        hsn_sac: "9987",
-        quantity: 1,
-        unit: "JOB",
-        price_per_unit: cost,
-        discount_percent: 0,
-        discount_amount: 0,
-        gst_rate: gstRate,
-        gst_amount: gstAmt,
-        taxable_amount: taxable,
-        total_amount: total,
-      }
-    ]);
+    if (srvProductItems.length > 0) {
+      setItems(
+        srvProductItems.map((entry) => {
+          const itemName = entry.name || entry.product_name || entry.product || "Maintenance Service";
+          const catItem =
+            (entry.product_id &&
+              products.find((p) => String(p.id) === String(entry.product_id))) ||
+            findCatalogProduct(itemName);
+          const resolvedItem = catItem ? catItem.name : itemName;
+          const itemGst = parseFloat(catItem?.gst_percentage) || 18;
+          const qty = parseFloat(entry.quantity ?? entry.qty) || 1;
+          const unitRate =
+            entry.price !== undefined && entry.price !== null && entry.price !== ""
+              ? parseFloat(entry.price) || 0
+              : parseFloat(catItem?.unit_price) || 0;
+          const itemTaxable = parseFloat((qty * unitRate).toFixed(2));
+          const itemGstAmt = parseFloat(((itemTaxable * itemGst) / 100).toFixed(2));
+          return {
+            product_id: catItem?.id || entry.product_id || "",
+            item_name: `SERVICE & REPAIR - ${resolvedItem}`,
+            description: `Job / Visit #: ${srvNum} | Equipment: ${resolvedItem} | Service Type: ${srvTypeDisplay} | Date: ${srv.visit_date || srv.service_date || ""}`,
+            hsn_sac: catItem?.hsn_sac_code || "9987",
+            quantity: qty,
+            unit: catItem?.uom || "JOB",
+            price_per_unit: unitRate,
+            discount_percent: 0,
+            discount_amount: 0,
+            gst_rate: itemGst,
+            gst_amount: itemGstAmt,
+            taxable_amount: itemTaxable,
+            total_amount: parseFloat((itemTaxable + itemGstAmt).toFixed(2)),
+          };
+        })
+      );
+    } else {
+      setItems([
+        {
+          product_id: catalogProd?.id || "",
+          item_name: `SERVICE & REPAIR - ${equip}`,
+          description: `Job / Visit #: ${srvNum} | Equipment: ${equip} | Service Type: ${srvTypeDisplay} | Date: ${srv.visit_date || srv.service_date || ''}`,
+          hsn_sac: "9987",
+          quantity: 1,
+          unit: "JOB",
+          price_per_unit: cost,
+          discount_percent: 0,
+          discount_amount: 0,
+          gst_rate: gstRate,
+          gst_amount: gstAmt,
+          taxable_amount: taxable,
+          total_amount: total,
+        }
+      ]);
+    }
 
     setActiveServiceInfo({
       serviceNumber: srvNum,

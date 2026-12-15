@@ -32,6 +32,7 @@ import {
 import Swal from "sweetalert2";
 import SendMessageModal from "../components/templates/SendMessageModal";
 import { useUserRole } from "../hooks/useAuth";
+import { isAmcVisitRecord } from "../utils/serviceDateUtils";
 
 const BASE_API = import.meta.env.VITE_BASE_API_URL ?? "http://127.0.0.1:8000";
 
@@ -178,6 +179,7 @@ export default function AMC() {
 
   // Contract Services state for viewingAMC
   const [contractServices, setContractServices] = useState([]);
+  const [linkedServices, setLinkedServices] = useState([]);
   const [loadingServices, setLoadingServices] = useState(false);
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [editingContractService, setEditingContractService] = useState(null);
@@ -191,11 +193,19 @@ export default function AMC() {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       };
-      const res = await fetch(`${BASE_API}/amc/visits/?amc_contract=${amcId}&limit=100`, { headers });
-      if (res.ok) {
-        const data = await res.json();
+      const [visitsRes, servicesRes] = await Promise.all([
+        fetch(`${BASE_API}/amc/visits/?amc_contract=${amcId}&limit=100`, { headers }),
+        fetch(`${BASE_API}/amc/services/?amc_contract=${amcId}&limit=100`, { headers }),
+      ]);
+      if (visitsRes.ok) {
+        const data = await visitsRes.json();
         const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
         setContractServices(list);
+      }
+      if (servicesRes.ok) {
+        const sData = await servicesRes.json();
+        const sList = Array.isArray(sData.results) ? sData.results : Array.isArray(sData) ? sData : [];
+        setLinkedServices(sList);
       }
     } catch (err) {
       console.error("Error fetching AMC contract services:", err);
@@ -209,6 +219,7 @@ export default function AMC() {
       fetchContractServices(viewingAMC.id);
     } else {
       setContractServices([]);
+      setLinkedServices([]);
     }
   }, [viewingAMC, fetchContractServices]);
 
@@ -534,13 +545,17 @@ export default function AMC() {
         </div>
       ),
       render: (r) => {
-        const pName = getAMCProductName(r.product);
+        const itemsList = Array.isArray(r.product_items)
+          ? r.product_items.map((i) => i?.name).filter(Boolean)
+          : [];
+        const pName =
+          itemsList.length > 0 ? itemsList.join(", ") : getAMCProductName(r.product);
         return (
           <span
-            className="text-slate-800 font-medium text-xs py-0 block max-w-[130px] truncate mx-auto cursor-default"
+            className="text-slate-800 font-medium text-xs py-0 block max-w-[140px] truncate mx-auto cursor-default"
             title={pName}
           >
-            {pName}
+            {itemsList.length > 1 ? `${itemsList[0]} +${itemsList.length - 1}` : pName}
           </span>
         );
       },
@@ -870,6 +885,7 @@ export default function AMC() {
               setViewingAMC(null);
             }}
             contractServices={contractServices}
+            linkedServices={linkedServices}
             loadingServices={loadingServices}
             onRefreshServices={() => {
               if (viewingAMC?.id) fetchContractServices(viewingAMC.id);
@@ -888,6 +904,10 @@ export default function AMC() {
             baseApi={BASE_API}
             canEdit={canEditAMC}
             canDelete={canDeleteAMC}
+            onAmcUpdated={(updated) => {
+              if (updated) setViewingAMC(updated);
+              fetchData();
+            }}
           />
         ) : (
           <>
@@ -1145,7 +1165,11 @@ export default function AMC() {
           open={!!allocatingContractService}
           onClose={() => setAllocatingContractService(null)}
           entity={allocatingContractService}
-          endpoint={`${BASE_API}/amc/visits/${allocatingContractService.id}/allocate-technicians/`}
+          endpoint={
+            isAmcVisitRecord(allocatingContractService)
+              ? `${BASE_API}/amc/visits/${allocatingContractService.id}/allocate-technicians/`
+              : `${BASE_API}/amc/services/${allocatingContractService.id}/allocate-technicians/`
+          }
           title={`Allocate Technicians — ${allocatingContractService.visit_number || allocatingContractService.service_number || `#VIS-${allocatingContractService.id}`}`}
           baseApi={BASE_API}
           token={token}

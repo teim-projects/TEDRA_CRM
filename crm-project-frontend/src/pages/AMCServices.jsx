@@ -383,19 +383,29 @@ export default function AMCServices() {
     },
     {
       key: "project",
-      label: "Project / Equipment",
+      label: "Project / AMC",
       render: (r) => {
         const pCode = r.project_details?.project_code;
-        const pProds = r.project_details?.product;
+        const amcCode = r.amc_contract_details?.contract_id;
+        const pProds =
+          Array.isArray(r.product_items) && r.product_items.length > 0
+            ? r.product_items.map((i) => i.name).filter(Boolean)
+            : r.project_details?.product;
         const prodName = Array.isArray(pProds) ? pProds.join(", ") : pProds || "";
         return (
-          <div className="max-w-[150px] truncate" title={pCode || "On-Demand Service"}>
+          <div className="max-w-[160px] truncate" title={[pCode, amcCode].filter(Boolean).join(" · ") || "On-Demand Service"}>
             <span className="text-xs font-semibold text-slate-800 block truncate">
-              {pCode || "On-Demand"}
+              {pCode || (amcCode ? `AMC: ${amcCode}` : "On-Demand")}
             </span>
-            <span className="text-[10px] text-slate-400 block truncate">
-              {prodName || "Direct Service"}
-            </span>
+            {pCode && amcCode ? (
+              <span className="text-[10px] font-semibold text-purple-700 block truncate">
+                AMC: {amcCode}
+              </span>
+            ) : (
+              <span className="text-[10px] text-slate-400 block truncate">
+                {prodName || (amcCode ? "Under AMC Contract" : "Direct Service")}
+              </span>
+            )}
           </div>
         );
       },
@@ -477,14 +487,33 @@ export default function AMCServices() {
         const allNamesTooltip = names.join(", ");
 
         return (
-          <button
-            onClick={() => setAllocatingService(r)}
-            className="text-[10px] text-slate-700 hover:text-sky-700 bg-slate-100 hover:bg-sky-50 border border-slate-200 hover:border-sky-200 px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer transition-colors max-w-[140px] truncate whitespace-nowrap shrink-0"
-            title={`Allocated: ${allNamesTooltip} (Click to manage)`}
-          >
-            <MdEngineering size={12} className="text-sky-600 shrink-0" />
-            <span className="truncate whitespace-nowrap">{displayLabel}</span>
-          </button>
+          <div className="flex flex-col items-start gap-0.5">
+            <button
+              onClick={() => setAllocatingService(r)}
+              className="text-[10px] text-slate-700 hover:text-sky-700 bg-slate-100 hover:bg-sky-50 border border-slate-200 hover:border-sky-200 px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer transition-colors max-w-[140px] truncate whitespace-nowrap shrink-0"
+              title={`Allocated: ${allNamesTooltip} (Click to manage)`}
+            >
+              <MdEngineering size={12} className="text-sky-600 shrink-0" />
+              <span className="truncate whitespace-nowrap">{displayLabel}</span>
+            </button>
+            {r.approval_summary?.assigned_count > 0 && (
+              <span
+                className={`text-[9px] font-bold pl-1 ${
+                  r.approval_summary.all_approved
+                    ? "text-emerald-600"
+                    : r.approval_summary.any_approved
+                    ? "text-sky-600"
+                    : "text-amber-600"
+                }`}
+              >
+                {r.approval_summary.all_approved
+                  ? "✓ Approved"
+                  : r.approval_summary.any_approved
+                  ? `${r.approval_summary.approved_count}/${r.approval_summary.assigned_count} Approved`
+                  : "⏳ Pending Approval"}
+              </span>
+            )}
+          </div>
         );
       },
       className: "w-36 min-w-[125px] max-w-[150px] whitespace-nowrap",

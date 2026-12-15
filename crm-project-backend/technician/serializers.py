@@ -4,6 +4,7 @@ from django.utils import timezone
 from amc.models import AMCService, AMCVisit, ServiceStatus
 from amc.serializers import AMCServiceSerializer, AMCVisitSerializer, ServiceAttachmentSerializer
 from .models import TechnicianActivity, TechnicianLiveLocation
+from .approval_utils import build_approval_summary
 
 User = get_user_model()
 
@@ -74,6 +75,8 @@ class TechnicianServiceDetailSerializer(serializers.ModelSerializer):
     attachments = ServiceAttachmentSerializer(many=True, read_only=True)
     milestones = serializers.SerializerMethodField()
     issued_inventory = serializers.SerializerMethodField()
+    technician_approvals = serializers.SerializerMethodField()
+    approval_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = AMCService
@@ -92,6 +95,7 @@ class TechnicianServiceDetailSerializer(serializers.ModelSerializer):
             'service_date',
             'completion_date',
             'equipment',
+            'product_items',
             'serial_number',
             'description',
             'diagnosis',
@@ -126,6 +130,8 @@ class TechnicianServiceDetailSerializer(serializers.ModelSerializer):
             'attachments',
             'milestones',
             'issued_inventory',
+            'technician_approvals',
+            'approval_summary',
             'created_at',
             'updated_at',
         ]
@@ -280,6 +286,25 @@ class TechnicianServiceDetailSerializer(serializers.ModelSerializer):
         except Exception:
             return []
 
+    def _get_approval_payload(self, obj):
+        cache_attr = '_cached_approval_payload'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        uid = self.context.get('target_user_id') if self.context else None
+        if uid is None and self.context:
+            req = self.context.get('request')
+            if req and getattr(req, 'user', None) and req.user.is_authenticated:
+                uid = req.user.id
+        payload = build_approval_summary(obj, current_user_id=uid)
+        setattr(obj, cache_attr, payload)
+        return payload
+
+    def get_technician_approvals(self, obj):
+        return self._get_approval_payload(obj)['technician_approvals']
+
+    def get_approval_summary(self, obj):
+        return self._get_approval_payload(obj)['approval_summary']
+
 
 class TechnicianVisitDetailSerializer(serializers.ModelSerializer):
     work_type = serializers.SerializerMethodField()
@@ -308,6 +333,9 @@ class TechnicianVisitDetailSerializer(serializers.ModelSerializer):
     attachments = ServiceAttachmentSerializer(many=True, read_only=True)
     milestones = serializers.SerializerMethodField()
     issued_inventory = serializers.SerializerMethodField()
+    product_items = serializers.SerializerMethodField()
+    technician_approvals = serializers.SerializerMethodField()
+    approval_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = AMCVisit
@@ -328,6 +356,7 @@ class TechnicianVisitDetailSerializer(serializers.ModelSerializer):
             'service_date',
             'completion_date',
             'equipment',
+            'product_items',
             'serial_number',
             'description',
             'diagnosis',
@@ -360,6 +389,8 @@ class TechnicianVisitDetailSerializer(serializers.ModelSerializer):
             'attachments',
             'milestones',
             'issued_inventory',
+            'technician_approvals',
+            'approval_summary',
             'created_at',
             'updated_at',
         ]
@@ -501,3 +532,27 @@ class TechnicianVisitDetailSerializer(serializers.ModelSerializer):
         except Exception:
             return []
 
+
+    def _get_approval_payload(self, obj):
+        cache_attr = '_cached_approval_payload'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        uid = self.context.get('target_user_id') if self.context else None
+        if uid is None and self.context:
+            req = self.context.get('request')
+            if req and getattr(req, 'user', None) and req.user.is_authenticated:
+                uid = req.user.id
+        payload = build_approval_summary(obj, current_user_id=uid)
+        setattr(obj, cache_attr, payload)
+        return payload
+
+    def get_technician_approvals(self, obj):
+        return self._get_approval_payload(obj)['technician_approvals']
+
+    def get_approval_summary(self, obj):
+        return self._get_approval_payload(obj)['approval_summary']
+
+    def get_product_items(self, obj):
+        if obj.amc_contract and getattr(obj.amc_contract, 'product_items', None):
+            return obj.amc_contract.product_items or []
+        return []

@@ -101,3 +101,54 @@ class TechnicianLiveLocation(models.Model):
         return f"{name} ({self.status}) - {self.updated_at.strftime('%Y-%m-%d %H:%M:%S') if self.updated_at else 'No time'}"
 
 
+class TechnicianAssignmentApproval(models.Model):
+    technician = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='assignment_approvals',
+        verbose_name="Technician",
+    )
+    service = models.ForeignKey(
+        AMCService,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='technician_approvals',
+        verbose_name="Service",
+    )
+    visit = models.ForeignKey(
+        AMCVisit,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='technician_approvals',
+        verbose_name="AMC Visit",
+    )
+    project = models.ForeignKey(
+        'lead_management.Project',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='technician_approvals',
+        verbose_name="Project",
+    )
+    approved_at = models.DateTimeField(auto_now_add=True, verbose_name="Approved At")
+
+    class Meta:
+        db_table = 'technician_assignment_approval'
+        ordering = ['-approved_at']
+        verbose_name = "Technician Assignment Approval"
+        verbose_name_plural = "Technician Assignment Approvals"
+        indexes = [
+            models.Index(fields=['technician', 'service']),
+            models.Index(fields=['technician', 'visit']),
+            models.Index(fields=['technician', 'project']),
+        ]
+
+    def __str__(self):
+        target = self.service or self.visit or self.project or "Assignment"
+        name = f"{self.technician.first_name} {self.technician.last_name}".strip() or getattr(self.technician, 'email', '')
+        return f"{name} approved {target}"
+
+
+

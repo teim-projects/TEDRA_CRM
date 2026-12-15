@@ -15,6 +15,7 @@ import {
   MdToggleOff,
   MdNavigation,
   MdInventory,
+  MdCalendarToday,
 } from "react-icons/md";
 import Swal from "sweetalert2";
 import TableView from "../components/TableView";
@@ -60,9 +61,12 @@ export default function Technicians() {
   const [viewOpen, setViewOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState(null);
 
-  // Stock Log Modal state
+  // Stock Log & Schedule Modal state
   const [stockLogOpen, setStockLogOpen] = useState(false);
   const [selectedTechnicianForLog, setSelectedTechnicianForLog] = useState(null);
+  const [logModalInitialTab, setLogModalInitialTab] = useState("serviceWise");
+  const [logModalInitialScope, setLogModalInitialScope] = useState("today");
+  const [todayScheduleMap, setTodayScheduleMap] = useState({});
 
   const token = useMemo(() => {
     return (
@@ -109,12 +113,20 @@ export default function Technicians() {
     try {
       if (!token) throw new Error("No authorization token found.");
 
-      const res = await fetch(`${BASE_API}/auth/staff/?limit=1000`, {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const [res, schedRes] = await Promise.all([
+        fetch(`${BASE_API}/auth/staff/?limit=1000`, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        }),
+        fetch(`${BASE_API}/technician/schedule/?scope=today`, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        }).catch(() => null),
+      ]);
 
       if (!res.ok) {
         const body = await res.text().catch(() => "");
@@ -123,6 +135,22 @@ export default function Technicians() {
 
       const data = await res.json();
       const results = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
+
+      if (schedRes && schedRes.ok) {
+        const schedData = await schedRes.json().catch(() => ({}));
+        const countsMap = {};
+        (Array.isArray(schedData?.items) ? schedData.items : []).forEach((item) => {
+          const ids = Array.isArray(item.technician_ids) ? item.technician_ids : [];
+          ids.forEach((uid) => {
+            if (!countsMap[uid]) countsMap[uid] = { activeToday: 0, totalToday: 0 };
+            countsMap[uid].totalToday += 1;
+            if (item.status !== "completed") {
+              countsMap[uid].activeToday += 1;
+            }
+          });
+        });
+        setTodayScheduleMap(countsMap);
+      }
 
       // Filter exclusively for users with role "Technician"
       const techniciansList = results.filter((user) => {
@@ -158,12 +186,16 @@ export default function Technicians() {
       dataset = dataset.filter((r) => r.is_active !== false);
     } else if (statusFilter === "inactive") {
       dataset = dataset.filter((r) => r.is_active === false);
+    } else if (statusFilter === "free_today") {
+      dataset = dataset.filter(
+        (r) => r.is_active !== false && (todayScheduleMap[r.id]?.activeToday || 0) === 0
+      );
     }
     setRows(dataset);
     setTotalCount(dataset.length);
     setTotalPages(Math.max(1, Math.ceil(dataset.length / itemsPerPage)));
     setCurrentPage(1);
-  }, [filteredData, statusFilter, itemsPerPage]);
+  }, [filteredData, statusFilter, itemsPerPage, todayScheduleMap]);
 
   // Get current page slice
   const getCurrentPageData = useCallback(() => {
@@ -283,6 +315,13 @@ export default function Technicians() {
     () => allRows.filter((r) => r.is_active === false).length,
     [allRows]
   );
+  const freeTodayCount = useMemo(
+    () =>
+      allRows.filter(
+        (r) => r.is_active !== false && (todayScheduleMap[r.id]?.activeToday || 0) === 0
+      ).length,
+    [allRows, todayScheduleMap]
+  );
 
   // Table Columns
   const columns = useMemo(
@@ -401,6 +440,45 @@ export default function Technicians() {
         className: "whitespace-nowrap",
       },
       {
+        key: "today_schedule",
+        label: "Today's Availability",
+        render: (r) => {
+          const stats = todayScheduleMap[r.id] || { activeToday: 0, totalToday: 0 };
+          const isFree = stats.activeToday === 0;
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTechnicianForLog(r);
+                setLogModalInitialTab("services");
+                setLogModalInitialScope("today");
+                setStockLogOpen(true);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
+                isFree
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                  : "bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100"
+              }`}
+              title="Click to view today's services & AMC visits"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isFree ? "bg-emerald-500" : "bg-sky-500"
+                }`}
+              />
+              <span>
+                {isFree
+                  ? stats.totalToday > 0
+                    ? `Free (${stats.totalToday} Done)`
+                    : "Free Today"
+                  : `${stats.activeToday} Today`}
+              </span>
+            </button>
+          );
+        },
+        className: "whitespace-nowrap",
+      },
+      {
         key: "date_joined",
         label: "Date Joined",
         render: (r) => (
@@ -411,7 +489,7 @@ export default function Technicians() {
         className: "whitespace-nowrap",
       },
     ],
-    [currentPage, itemsPerPage, canEditAccount]
+    [currentPage, itemsPerPage, canEditAccount, todayScheduleMap]
   );
 
   // Filter columns
@@ -451,10 +529,27 @@ export default function Technicians() {
           </button>
         )}
 
+        {/* Today's Services & AMC Visits */}
+        <button
+          onClick={() => {
+            setSelectedTechnicianForLog(row);
+            setLogModalInitialTab("services");
+            setLogModalInitialScope("today");
+            setStockLogOpen(true);
+          }}
+          className="hover:text-emerald-700 transition-colors p-1 bg-transparent border-none cursor-pointer flex items-center gap-1 text-[11px] text-emerald-700 font-bold px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 shadow-2xs"
+          title="View Today's, Upcoming & AMC Visit Schedule"
+        >
+          <MdCalendarToday size={12} />
+          <span>Services</span>
+        </button>
+
         {/* Inventory Stock Log */}
         <button
           onClick={() => {
             setSelectedTechnicianForLog(row);
+            setLogModalInitialTab("serviceWise");
+            setLogModalInitialScope("today");
             setStockLogOpen(true);
           }}
           className="hover:text-blue-700 transition-colors p-1 bg-transparent border-none cursor-pointer flex items-center gap-1 text-[11px] text-blue-600 font-bold px-2 py-0.5 rounded border border-blue-200 bg-blue-50/60 hover:bg-blue-100/80 shadow-2xs"
@@ -683,17 +778,32 @@ export default function Technicians() {
             </span>
           </div>
 
-          {/* Card 4: System Role */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200/80 shadow-2xs">
-            <span className="text-[10px] text-slate-400 font-medium block uppercase tracking-wider">
-              Field Role
-            </span>
+          {/* Card 4: Free Today Availability */}
+          <div
+            onClick={() => setStatusFilter(statusFilter === "free_today" ? "all" : "free_today")}
+            className={`bg-white p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer ${
+              statusFilter === "free_today"
+                ? "border-emerald-500 ring-2 ring-emerald-100 shadow-sm"
+                : "border-slate-200/80 shadow-2xs hover:border-emerald-300"
+            }`}
+            title="Click to view technicians free today"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-slate-400 font-medium block uppercase tracking-wider">
+                Free Today
+              </span>
+              {statusFilter === "free_today" && (
+                <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded">
+                  Filtered
+                </span>
+              )}
+            </div>
             <span className="text-xs sm:text-[13px] font-bold text-emerald-700 block mt-0.5 flex items-center gap-1.5">
               <MdShield size={14} className="text-emerald-600" />
-              <span>Technician</span>
+              <span>{freeTodayCount} free</span>
             </span>
             <span className="text-[10px] text-emerald-600 font-medium block mt-0.5">
-              Designated service role
+              Available for today's jobs
             </span>
           </div>
         </div>
@@ -763,7 +873,7 @@ export default function Technicians() {
           document.body
         )}
 
-      {/* TECHNICIAN STOCK LOG MODAL */}
+      {/* TECHNICIAN STOCK & SCHEDULE LOG MODAL */}
       {stockLogOpen && selectedTechnicianForLog && (
         <TechnicianStockLogModal
           isOpen={stockLogOpen}
@@ -773,6 +883,8 @@ export default function Technicians() {
           }}
           technician={selectedTechnicianForLog}
           baseApi={BASE_API}
+          initialTab={logModalInitialTab}
+          initialServiceScope={logModalInitialScope}
         />
       )}
 

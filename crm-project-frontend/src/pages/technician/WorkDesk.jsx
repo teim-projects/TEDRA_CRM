@@ -155,6 +155,7 @@ export default function WorkDesk() {
   const [selectedServiceForNote, setSelectedServiceForNote] = useState(null);
   const [selectedServiceForAllocate, setSelectedServiceForAllocate] = useState(null);
   const [viewingService, setViewingService] = useState(null);
+  const [approvingKey, setApprovingKey] = useState(null);
 
   const filterOptions = [
     { value: "all", label: "All Records" },
@@ -320,6 +321,39 @@ export default function WorkDesk() {
       destinationName: row.customer_name || row.equipment || row.service_number || "Service Site",
     });
   };
+
+  const handleApproveAssignment = useCallback(async (row) => {
+    if (!row?.id) return;
+    const wType = row.work_type || (row.visit_number || row.cycle ? "amc_visit" : "single_service");
+    const key = `${wType}-${row.id}`;
+    setApprovingKey(key);
+    try {
+      const res = await fetch(`${BASE_API}/technician/assignments/approve/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ work_type: wType, id: row.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Could not approve assignment.");
+      }
+      Swal.fire({
+        icon: "success",
+        title: "Approved",
+        text: `${row.service_number || "Assignment"} approved successfully.`,
+        timer: 1400,
+        showConfirmButton: false,
+      });
+      fetchDataAndStats();
+    } catch (err) {
+      Swal.fire("Error", err.message || "Failed to approve assignment", "error");
+    } finally {
+      setApprovingKey(null);
+    }
+  }, [BASE_API, token, fetchDataAndStats]);
 
   // Start Visit handler (opens StartVisitModal for photo/GPS check-in)
   const handleStartVisit = (service, serviceDate, workType) => {
@@ -559,13 +593,32 @@ export default function WorkDesk() {
           })
           .join(", ");
         return (
-          <span
-            className="text-xs font-semibold text-slate-800 block max-w-[120px] truncate mx-auto cursor-pointer hover:text-sky-600"
-            title={names}
-            onClick={() => setSelectedServiceForAllocate(r)}
-          >
-            {names}
-          </span>
+          <div className="text-center">
+            <span
+              className="text-xs font-semibold text-slate-800 block max-w-[120px] truncate mx-auto cursor-pointer hover:text-sky-600"
+              title={names}
+              onClick={() => setSelectedServiceForAllocate(r)}
+            >
+              {names}
+            </span>
+            {r.approval_summary?.assigned_count > 0 && (
+              <span
+                className={`text-[9px] font-bold block mt-0.5 ${
+                  r.approval_summary.all_approved
+                    ? "text-emerald-600"
+                    : r.approval_summary.any_approved
+                    ? "text-sky-600"
+                    : "text-amber-600"
+                }`}
+              >
+                {r.approval_summary.all_approved
+                  ? "✓ Approved"
+                  : r.approval_summary.any_approved
+                  ? `${r.approval_summary.approved_count}/${r.approval_summary.assigned_count} Approved`
+                  : "⏳ Pending Approval"}
+              </span>
+            )}
+          </div>
         );
       },
       className: "whitespace-nowrap text-center",
@@ -648,6 +701,19 @@ export default function WorkDesk() {
         >
           <MdNavigation />
         </button>
+
+        {/* Approve Assignment Button (only shown when assigned to current technician and not yet approved) */}
+        {!isCompleted && row.approval_summary?.is_assigned_to_me && !row.approval_summary?.my_approved && (
+          <button
+            type="button"
+            disabled={approvingKey === `${row.work_type || (row.visit_number || row.cycle ? "amc_visit" : "single_service")}-${row.id}`}
+            onClick={() => handleApproveAssignment(row)}
+            className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-60"
+            title="Approve assigned service/visit"
+          >
+            Approve
+          </button>
+        )}
 
         {/* Allocate Technicians Button */}
         {!isCompleted && (
@@ -732,7 +798,7 @@ export default function WorkDesk() {
         </button>
       </div>
     );
-  }, []);
+  }, [approvingKey, handleApproveAssignment]);
 
   const currentPageData = getCurrentPageData();
 

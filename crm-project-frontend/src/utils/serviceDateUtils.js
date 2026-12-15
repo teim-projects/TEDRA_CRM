@@ -68,3 +68,26 @@ export const formatDisplayDate = (dateValue) => {
   return `${day}-${month}-${year}`;
 };
 
+/**
+ * Distinguishes scheduled AMC Visits (AMCVisit) from single/on-demand Services (AMCService),
+ * including single services that are linked to an AMC contract.
+ */
+export const isAmcVisitRecord = (record) => {
+  if (!record || typeof record !== "object") return false;
+  if (record.work_type === "single_service" || record.service_category === "single_service") {
+    return false;
+  }
+  if (record.work_type === "amc_visit" || record.service_category === "amc_service") {
+    return true;
+  }
+  if (
+    record.visit_number ||
+    record.visit_index !== undefined ||
+    record.cycle !== undefined ||
+    record.visit_date !== undefined
+  ) {
+    return true;
+  }
+  return false;
+};
+

@@ -67,6 +67,107 @@ def resolve_product_names_list(items):
     return out
 
 
+def normalize_product_items(raw_items):
+    """
+    Normalize a list of product-pricing rows into clean dicts:
+    [{"product_id": int|None, "name": str, "quantity": float, "price": float}, ...]
+    """
+    if not raw_items:
+        return []
+    if isinstance(raw_items, str):
+        import json
+        try:
+            raw_items = json.loads(raw_items)
+        except Exception:
+            raw_items = [x.strip() for x in raw_items.split(",") if x.strip()]
+    if not isinstance(raw_items, list):
+        raw_items = [raw_items]
+
+    needs_map = False
+    for item in raw_items:
+        if isinstance(item, int) or (isinstance(item, str) and item.strip().isdigit()):
+            needs_map = True
+            break
+        if isinstance(item, dict):
+            raw_name = item.get("name") or item.get("product") or item.get("product_name") or ""
+            if isinstance(raw_name, int) or (isinstance(raw_name, str) and raw_name.strip().isdigit()):
+                needs_map = True
+                break
+
+    prod_map = get_product_name_map() if needs_map else {}
+    normalized = []
+
+    for item in raw_items:
+        if not item:
+            continue
+        pid = None
+        name = ""
+        qty = 1
+        price = 0.0
+
+        if isinstance(item, dict):
+            raw_pid = item.get("product_id") or item.get("id")
+            if raw_pid is not None and str(raw_pid).strip().isdigit():
+                pid = int(str(raw_pid).strip())
+            raw_name = item.get("name") or item.get("product") or item.get("product_name") or ""
+            raw_name_str = str(raw_name).strip()
+            if raw_name_str.isdigit():
+                pid = pid or int(raw_name_str)
+                name = prod_map.get(int(raw_name_str), "")
+            else:
+                name = raw_name_str
+            try:
+                raw_qty = item.get("quantity") if item.get("quantity") is not None else item.get("qty", 1)
+                qty = float(raw_qty) if raw_qty not in ("", None) else 1
+                if qty <= 0:
+                    qty = 1
+                if qty == int(qty):
+                    qty = int(qty)
+            except (TypeError, ValueError):
+                qty = 1
+            try:
+                raw_price = (
+                    item.get("price")
+                    if item.get("price") not in ("", None)
+                    else item.get("unit_price", item.get("value", 0))
+                )
+                price = round(max(0.0, float(raw_price or 0)), 2)
+            except (TypeError, ValueError):
+                price = 0.0
+        elif isinstance(item, int) or (isinstance(item, str) and item.strip().isdigit()):
+            pid = int(str(item).strip())
+            name = prod_map.get(pid, "")
+        elif isinstance(item, str):
+            name = item.strip()
+
+        if name and name.lower() not in ("product", "null", "undefined", "none"):
+            entry = {
+                "product_id": pid,
+                "name": name,
+                "quantity": qty,
+                "price": price,
+            }
+            if isinstance(item, dict):
+                raw_dlp_start = str(item.get("dlp_start_date") or "").strip() or None
+                raw_dlp_end = str(item.get("dlp_end_date") or "").strip() or None
+                raw_dlp_months = item.get("dlp_duration_months")
+                dlp_months = None
+                if raw_dlp_months not in ("", None):
+                    try:
+                        parsed_m = int(raw_dlp_months)
+                        if parsed_m > 0:
+                            dlp_months = parsed_m
+                    except (TypeError, ValueError):
+                        dlp_months = None
+                if raw_dlp_start or raw_dlp_end or dlp_months:
+                    entry["dlp_duration_months"] = dlp_months
+                    entry["dlp_start_date"] = raw_dlp_start
+                    entry["dlp_end_date"] = raw_dlp_end
+            normalized.append(entry)
+
+    return normalized
+
+
 class CustomerSerializer(serializers.ModelSerializer):
     sales_executive_details = CustomUserDetailsSerializer(
         source="sales_executive",
@@ -652,6 +753,25 @@ class ProjectSerializer(serializers.ModelSerializer):
     amc_contract_id = serializers.SerializerMethodField()
     amc_service_frequency = serializers.SerializerMethodField()
     amc_no_of_visits = serializers.SerializerMethodField()
+    technician_approvals = serializers.SerializerMethodField()
+    approval_summary = serializers.SerializerMethodField()
+
+    def _get_approval_payload(self, obj):
+        from technician.approval_utils import build_approval_summary
+        cache_attr = '_cached_approval_payload'
+        if hasattr(obj, cache_attr):
+            return getattr(obj, cache_attr)
+        req = self.context.get('request') if self.context else None
+        uid = getattr(req.user, 'id', None) if req and getattr(req, 'user', None) and req.user.is_authenticated else None
+        payload = build_approval_summary(obj, current_user_id=uid)
+        setattr(obj, cache_attr, payload)
+        return payload
+
+    def get_technician_approvals(self, obj):
+        return self._get_approval_payload(obj)['technician_approvals']
+
+    def get_approval_summary(self, obj):
+        return self._get_approval_payload(obj)['approval_summary']
 
     def _get_latest_amc_contract(self, obj):
         cache_attr = '_cached_latest_amc_contract'
@@ -668,11 +788,9 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def get_has_amc(self, obj):
         try:
-            if hasattr(obj, 'amc_contracts') and self._get_latest_amc_contract(obj) is not None:
-                return True
+            return hasattr(obj, 'amc_contracts') and self._get_latest_amc_contract(obj) is not None
         except Exception:
-            pass
-        return bool(obj.amc_start_date and obj.amc_end_date)
+            return False
 
     def get_amc_contract_number(self, obj):
         try:
@@ -743,7 +861,23 @@ class ProjectSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request and request.user.is_authenticated and "created_by" not in validated_data:
             validated_data["created_by"] = request.user
-        if "product" in validated_data and validated_data["product"] is not None:
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if items and not validated_data.get("product"):
+                validated_data["product"] = [it["name"] for it in items]
+            elif "product" in validated_data and validated_data["product"] is not None:
+                validated_data["product"] = resolve_product_names_list(validated_data["product"])
+            dlp_starts = [it["dlp_start_date"] for it in items if it.get("dlp_start_date")]
+            dlp_ends = [it["dlp_end_date"] for it in items if it.get("dlp_end_date")]
+            dlp_months_vals = [it["dlp_duration_months"] for it in items if it.get("dlp_duration_months")]
+            if dlp_starts and not validated_data.get("dlp_start_date"):
+                validated_data["dlp_start_date"] = min(dlp_starts)
+            if dlp_ends and not validated_data.get("dlp_end_date"):
+                validated_data["dlp_end_date"] = max(dlp_ends)
+            if dlp_months_vals and not validated_data.get("dlp_duration_months") and len(set(dlp_months_vals)) == 1:
+                validated_data["dlp_duration_months"] = dlp_months_vals[0]
+        elif "product" in validated_data and validated_data["product"] is not None:
             validated_data["product"] = resolve_product_names_list(validated_data["product"])
         technicians_data = validated_data.pop('technicians', None)
         project = Project.objects.create(**validated_data)
@@ -753,6 +887,22 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
+        if "product_items" in validated_data:
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if "product" not in validated_data:
+                validated_data["product"] = [it["name"] for it in items]
+            dlp_starts = [it["dlp_start_date"] for it in items if it.get("dlp_start_date")]
+            dlp_ends = [it["dlp_end_date"] for it in items if it.get("dlp_end_date")]
+            dlp_months_vals = [it["dlp_duration_months"] for it in items if it.get("dlp_duration_months")]
+            if "dlp_start_date" not in validated_data or validated_data.get("dlp_start_date") is None:
+                validated_data["dlp_start_date"] = min(dlp_starts) if dlp_starts else None
+            if "dlp_end_date" not in validated_data or validated_data.get("dlp_end_date") is None:
+                validated_data["dlp_end_date"] = max(dlp_ends) if dlp_ends else None
+            if "dlp_duration_months" not in validated_data or validated_data.get("dlp_duration_months") is None:
+                validated_data["dlp_duration_months"] = (
+                    dlp_months_vals[0] if dlp_months_vals and len(set(dlp_months_vals)) == 1 else None
+                )
         if "product" in validated_data and validated_data["product"] is not None:
             validated_data["product"] = resolve_product_names_list(validated_data["product"])
         technicians_data = validated_data.pop('technicians', None)
@@ -761,10 +911,13 @@ class ProjectSerializer(serializers.ModelSerializer):
         instance.save()
         if technicians_data is not None:
             instance.technicians.set(technicians_data)
+            from technician.approval_utils import prune_unassigned_approvals
+            prune_unassigned_approvals(instance, 'project')
         return instance
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if instance.product is not None:
             data["product"] = resolve_product_names_list(instance.product)
+        data["product_items"] = normalize_product_items(getattr(instance, "product_items", None))
         return data

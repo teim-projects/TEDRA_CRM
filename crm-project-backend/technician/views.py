@@ -13,8 +13,11 @@ from decimal import Decimal
 import json
 from amc.models import AMCService, AMCVisit, ServiceStatus, ServicePriority, ServiceAttachment
 from amc.serializers import ServiceAttachmentSerializer
+from lead_management.models import Project, ProjectStage
+from lead_management.serializers import resolve_product_names_list
 from api.permissions import is_admin_or_subadmin
-from .models import TechnicianActivity, TechnicianLiveLocation
+from .models import TechnicianActivity, TechnicianLiveLocation, TechnicianAssignmentApproval
+from .approval_utils import build_approval_summary
 from .serializers import (
     TechnicianServiceDetailSerializer,
     TechnicianVisitDetailSerializer,
@@ -28,12 +31,12 @@ def get_base_technician_work(user, filter_technician_id=None):
     Returns (single_services_qs, amc_visits_qs) scoped to technician.
     """
     srv_qs = AMCService.objects.all().select_related(
-        'customer', 'project', 'service_engineer'
-    ).prefetch_related('technicians', 'technician_activities')
+        'customer', 'project', 'site', 'amc_contract', 'amc_contract__site', 'project__site', 'service_engineer'
+    ).prefetch_related('technicians', 'technician_activities', 'technician_approvals', 'technician_approvals__technician')
 
     vis_qs = AMCVisit.objects.all().select_related(
-        'customer', 'amc_contract', 'project', 'service_engineer'
-    ).prefetch_related('technicians', 'technician_activities')
+        'customer', 'amc_contract', 'amc_contract__site', 'project', 'project__site', 'service_engineer'
+    ).prefetch_related('technicians', 'technician_activities', 'technician_approvals', 'technician_approvals__technician')
 
     if is_admin_or_subadmin(user):
         if filter_technician_id:
@@ -56,9 +59,61 @@ def get_base_technician_work(user, filter_technician_id=None):
     return srv_qs, vis_qs
 
 
-def _serialize_and_sort_work(srv_qs, vis_qs, reverse=False):
-    srv_data = TechnicianServiceDetailSerializer(srv_qs, many=True).data
-    vis_data = TechnicianVisitDetailSerializer(vis_qs, many=True).data
+def _resolve_target_user_id(user, filter_technician_id=None):
+    if filter_technician_id and str(filter_technician_id).isdigit() and is_admin_or_subadmin(user):
+        return int(filter_technician_id)
+    return getattr(user, 'id', None)
+
+
+def _serialize_assigned_project(proj, target_user_id=None):
+    products = resolve_product_names_list(proj.product) if proj.product else []
+    equipment_name = ", ".join([str(p) for p in products if p]) or "Car Parking System"
+    cust_name = ""
+    cust_phone = ""
+    cust_addr = ""
+    if proj.customer:
+        cust_name = getattr(proj.customer, 'company_name', None) or getattr(proj.customer, 'name', '') or ''
+        cust_phone = getattr(proj.customer, 'contact_number', None) or getattr(proj.customer, 'mobile_number', None) or ''
+        cust_addr = getattr(proj.customer, 'billing_address', None) or getattr(proj.customer, 'city', '') or ''
+    site_name = proj.site.name if proj.site else None
+    site_shortcut = proj.site.site_shortcut if proj.site else None
+    if proj.site:
+        site_addr = ", ".join([x for x in [proj.site.address, proj.site.city, proj.site.state] if x])
+        if site_addr:
+            cust_addr = site_addr
+    amc = proj.amc_contracts.order_by('-id').first() if hasattr(proj, 'amc_contracts') else None
+    approval_payload = build_approval_summary(proj, current_user_id=target_user_id)
+    return {
+        'id': proj.id,
+        'work_type': 'project',
+        'project_code': proj.project_code or f"PRJ-{proj.id}",
+        'service_number': proj.project_code or f"PRJ-{proj.id}",
+        'service_category': 'project',
+        'service_category_display': 'Project Assignment',
+        'service_type_display': proj.get_project_stage_display() if hasattr(proj, 'get_project_stage_display') else proj.project_stage,
+        'status': proj.project_stage,
+        'status_display': proj.get_project_stage_display() if hasattr(proj, 'get_project_stage_display') else proj.project_stage,
+        'priority': proj.priority,
+        'priority_display': proj.get_priority_display() if hasattr(proj, 'get_priority_display') else proj.priority,
+        'service_date': str(proj.expected_to_go_live or proj.start_date or ''),
+        'start_date': str(proj.start_date) if proj.start_date else None,
+        'expected_to_go_live': str(proj.expected_to_go_live) if proj.expected_to_go_live else None,
+        'customer_name': cust_name,
+        'customer_phone': cust_phone,
+        'customer_address': cust_addr,
+        'site_name': site_name,
+        'site_shortcut': site_shortcut,
+        'equipment': equipment_name,
+        'contract_id': amc.contract_id if amc else None,
+        'description': proj.project_scope_requirements or '',
+        'created_at': proj.created_at.isoformat() if proj.created_at else None,
+        **approval_payload,
+    }
+
+
+def _serialize_and_sort_work(srv_qs, vis_qs, reverse=False, context=None):
+    srv_data = TechnicianServiceDetailSerializer(srv_qs, many=True, context=context).data
+    vis_data = TechnicianVisitDetailSerializer(vis_qs, many=True, context=context).data
     combined = list(srv_data) + list(vis_data)
     combined.sort(
         key=lambda x: str(x.get('service_date') or x.get('created_at') or ''),
@@ -76,8 +131,21 @@ class TechnicianDashboardView(APIView):
         user = request.user
         tech_id = request.query_params.get('technician_id')
         today = timezone.localdate()
+        target_uid = _resolve_target_user_id(user, tech_id)
+        ser_context = {'request': request, 'target_user_id': target_uid}
 
         srv_qs, vis_qs = get_base_technician_work(user, tech_id)
+
+        proj_qs = Project.objects.select_related('customer', 'site', 'project_executive').prefetch_related(
+            'technicians', 'amc_contracts', 'technician_approvals', 'technician_approvals__technician'
+        ).order_by('-created_at')
+        if is_admin_or_subadmin(user):
+            if tech_id and str(tech_id).isdigit():
+                proj_qs = proj_qs.filter(technicians__id=int(tech_id)).distinct()
+            else:
+                proj_qs = proj_qs.filter(technicians__isnull=False).distinct()
+        else:
+            proj_qs = proj_qs.filter(technicians=user).distinct()
 
         # KPI counts
         total_allocated = srv_qs.count() + vis_qs.count()
@@ -119,24 +187,47 @@ class TechnicianDashboardView(APIView):
         # Collections for dashboard
         todays_items = _serialize_and_sort_work(
             srv_qs.filter(service_date=today).order_by('status', 'priority')[:10],
-            vis_qs.filter(visit_date=today).order_by('status', 'priority')[:10]
+            vis_qs.filter(visit_date=today).order_by('status', 'priority')[:10],
+            context=ser_context
         )[:10]
 
         recent_completed = _serialize_and_sort_work(
             srv_qs.filter(status=ServiceStatus.COMPLETED).order_by('-completion_date', '-updated_at')[:5],
             vis_qs.filter(status=ServiceStatus.COMPLETED).order_by('-completion_date', '-updated_at')[:5],
-            reverse=True
+            reverse=True,
+            context=ser_context
         )[:5]
 
         upcoming_work = _serialize_and_sort_work(
             srv_qs.filter(service_date__gt=today).order_by('service_date', 'priority')[:5],
-            vis_qs.filter(visit_date__gt=today).order_by('visit_date', 'priority')[:5]
+            vis_qs.filter(visit_date__gt=today).order_by('visit_date', 'priority')[:5],
+            context=ser_context
         )[:5]
 
         active_now = _serialize_and_sort_work(
             srv_qs.filter(status=ServiceStatus.IN_PROGRESS).order_by('-updated_at')[:5],
-            vis_qs.filter(status=ServiceStatus.IN_PROGRESS).order_by('-updated_at')[:5]
+            vis_qs.filter(status=ServiceStatus.IN_PROGRESS).order_by('-updated_at')[:5],
+            context=ser_context
         )[:5]
+
+        assigned_projects = [_serialize_assigned_project(p, target_user_id=target_uid) for p in proj_qs]
+
+        # Pending assignment approvals assigned to the technician (Services, AMC Visits & Projects)
+        active_srv_vis = _serialize_and_sort_work(
+            srv_qs.exclude(status__in=[ServiceStatus.COMPLETED, ServiceStatus.CANCELLED]),
+            vis_qs.exclude(status__in=[ServiceStatus.COMPLETED, ServiceStatus.CANCELLED]),
+            context=ser_context
+        )
+        pending_approvals = [
+            item for item in active_srv_vis
+            if item.get('approval_summary', {}).get('is_assigned_to_me')
+            and not item.get('approval_summary', {}).get('my_approved')
+        ] + [
+            p_item for p_item in assigned_projects
+            if p_item.get('project_stage') != ProjectStage.HANDOVER
+            and p_item.get('approval_summary', {}).get('is_assigned_to_me')
+            and not p_item.get('approval_summary', {}).get('my_approved')
+        ]
 
         return Response({
             'kpis': {
@@ -148,12 +239,16 @@ class TechnicianDashboardView(APIView):
                 'pending_parts_count': pending_parts_count,
                 'high_priority_count': high_priority_count,
                 'completion_rate': completion_rate,
+                'pending_approvals_count': len(pending_approvals),
+                'assigned_projects_count': len(assigned_projects),
             },
             'todays_date': str(today),
             'todays_work': todays_items,
             'active_now': active_now,
             'upcoming_work': upcoming_work,
             'recent_completed': recent_completed,
+            'assigned_projects': assigned_projects,
+            'pending_approvals': pending_approvals,
         }, status=status.HTTP_200_OK)
 
 
@@ -232,7 +327,8 @@ class TechnicianWorkDeskListView(APIView):
                 Q(diagnosis__icontains=search)
             )
 
-        items = _serialize_and_sort_work(srv_qs, vis_qs)
+        target_uid = _resolve_target_user_id(user, tech_id)
+        items = _serialize_and_sort_work(srv_qs, vis_qs, context={'request': request, 'target_user_id': target_uid})
         return Response(items, status=status.HTTP_200_OK)
 
 
@@ -251,7 +347,8 @@ class TechnicianTodaysWorkListView(APIView):
         srv_qs = srv_qs.filter(Q(service_date=target_date) | Q(status=ServiceStatus.IN_PROGRESS))
         vis_qs = vis_qs.filter(Q(visit_date=target_date) | Q(status=ServiceStatus.IN_PROGRESS))
 
-        items = _serialize_and_sort_work(srv_qs, vis_qs)
+        target_uid = _resolve_target_user_id(user, tech_id)
+        items = _serialize_and_sort_work(srv_qs, vis_qs, context={'request': request, 'target_user_id': target_uid})
         return Response(items, status=status.HTTP_200_OK)
 
 
@@ -267,7 +364,8 @@ class TechnicianCompletedWorkListView(APIView):
         srv_qs = srv_qs.filter(status=ServiceStatus.COMPLETED)
         vis_qs = vis_qs.filter(status=ServiceStatus.COMPLETED)
 
-        items = _serialize_and_sort_work(srv_qs, vis_qs, reverse=True)
+        target_uid = _resolve_target_user_id(user, tech_id)
+        items = _serialize_and_sort_work(srv_qs, vis_qs, reverse=True, context={'request': request, 'target_user_id': target_uid})
         return Response(items, status=status.HTTP_200_OK)
 
 
@@ -319,7 +417,23 @@ class TechnicianServiceActionViewSet(viewsets.ViewSet):
         work_type = (
             request.data.get('work_type') or
             request.query_params.get('work_type') or
-            ('amc_visit' if (request.data.get('visit_number') or request.data.get('amc_contract') or request.data.get('is_visit')) else None)
+            (
+                'single_service'
+                if (
+                    request.data.get('service_category') == 'single_service' or
+                    (request.data.get('service_number') and not request.data.get('visit_number'))
+                )
+                else (
+                    'amc_visit'
+                    if (
+                        request.data.get('visit_number') or
+                        request.data.get('visit_index') is not None or
+                        request.data.get('is_visit') or
+                        (request.data.get('amc_contract') and request.data.get('cycle'))
+                    )
+                    else None
+                )
+            )
         )
         if work_type in ['amc_visit', 'visit']:
             vis = AMCVisit.objects.filter(pk=pk).first()
@@ -1246,5 +1360,177 @@ class TechnicianLiveLocationUpdateView(APIView):
             'accuracy': live_loc.accuracy,
             'updated_at': live_loc.updated_at.isoformat(),
         }, status=status.HTTP_200_OK)
+
+
+class TechnicianAssignmentApproveView(APIView):
+    """
+    Allows an assigned technician to approve/acknowledge an assigned
+    Service, AMC Visit, or Project from their dashboard.
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        user = request.user
+        work_type = (request.data.get('work_type') or '').strip().lower()
+        item_id = request.data.get('id')
+
+        if not item_id or work_type not in ('single_service', 'service', 'amc_visit', 'visit', 'project'):
+            return Response(
+                {'error': 'Valid work_type (single_service, amc_visit, or project) and id are required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if work_type in ('single_service', 'service'):
+            target = AMCService.objects.prefetch_related('technicians').filter(pk=item_id).first()
+            fk_field = 'service'
+            canonical_type = 'single_service'
+        elif work_type in ('amc_visit', 'visit'):
+            target = AMCVisit.objects.prefetch_related('technicians').filter(pk=item_id).first()
+            fk_field = 'visit'
+            canonical_type = 'amc_visit'
+        else:
+            target = Project.objects.prefetch_related('technicians').filter(pk=item_id).first()
+            fk_field = 'project'
+            canonical_type = 'project'
+
+        if not target:
+            return Response({'error': 'Assigned work item not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        is_assigned = (
+            target.technicians.filter(id=user.id).exists() or
+            getattr(target, 'service_engineer_id', None) == user.id
+        )
+        if not is_assigned and not is_admin_or_subadmin(user):
+            return Response(
+                {'error': 'You are not assigned to this work item.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        approval, _ = TechnicianAssignmentApproval.objects.get_or_create(
+            technician=user,
+            **{fk_field: target},
+        )
+        summary_payload = build_approval_summary(target, current_user_id=user.id)
+
+        return Response({
+            'status': 'approved',
+            'work_type': canonical_type,
+            'id': target.id,
+            'approved_at': approval.approved_at.isoformat() if approval.approved_at else None,
+            **summary_payload,
+        }, status=status.HTTP_200_OK)
+
+
+class TechnicianScheduleSummaryView(APIView):
+    """
+    Lightweight schedule endpoint returning Single Services and AMC Visits
+    with scheduled dates for Technician Logs and daily availability checks.
+    Query params:
+      - technician_id: optional staff ID (admin/subadmin can filter any technician)
+      - scope: 'today' | 'upcoming' | 'amc_visits' | 'single_services' | 'all' (default 'all')
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        tech_id = request.query_params.get('technician_id')
+        scope = (request.query_params.get('scope') or 'all').strip().lower()
+        today = timezone.localdate()
+
+        srv_qs, vis_qs = get_base_technician_work(user, tech_id)
+
+        if scope == 'today':
+            srv_qs = srv_qs.filter(Q(service_date=today) | Q(status=ServiceStatus.IN_PROGRESS))
+            vis_qs = vis_qs.filter(Q(visit_date=today) | Q(status=ServiceStatus.IN_PROGRESS))
+        elif scope == 'upcoming':
+            srv_qs = srv_qs.filter(service_date__gt=today).exclude(status=ServiceStatus.COMPLETED)
+            vis_qs = vis_qs.filter(visit_date__gt=today).exclude(status=ServiceStatus.COMPLETED)
+        elif scope == 'amc_visits':
+            srv_qs = srv_qs.none()
+        elif scope == 'single_services':
+            vis_qs = vis_qs.none()
+
+        def _cust_name(obj):
+            if not obj.customer:
+                return ""
+            return getattr(obj.customer, 'company_name', None) or getattr(obj.customer, 'name', '') or ""
+
+        def _cust_phone(obj):
+            if getattr(obj, 'contact_phone', None):
+                return obj.contact_phone
+            if not obj.customer:
+                return ""
+            return getattr(obj.customer, 'contact_number', None) or getattr(obj.customer, 'mobile_number', None) or ""
+
+        def _assigned_ids(obj):
+            ids = {t.id for t in obj.technicians.all()}
+            if getattr(obj, 'service_engineer_id', None):
+                ids.add(obj.service_engineer_id)
+            return sorted(ids)
+
+        items = []
+
+        for s in srv_qs:
+            site_obj = s.site or (s.project.site if s.project else None) or (s.amc_contract.site if s.amc_contract else None)
+            items.append({
+                'id': s.id,
+                'work_type': 'single_service',
+                'work_type_label': 'Single Service',
+                'number': s.service_number or f"SRV-{s.id}",
+                'service_date': s.service_date.isoformat() if s.service_date else "",
+                'status': s.status,
+                'status_display': s.get_status_display() if hasattr(s, 'get_status_display') else s.status,
+                'priority': s.priority,
+                'priority_display': s.get_priority_display() if hasattr(s, 'get_priority_display') else s.priority,
+                'service_type_display': s.get_service_type_display() if hasattr(s, 'get_service_type_display') else (s.service_type or "Service"),
+                'contract_id': s.amc_contract.contract_id if s.amc_contract else None,
+                'project_code': s.project.project_code if s.project else None,
+                'customer_name': _cust_name(s),
+                'customer_phone': _cust_phone(s),
+                'site_name': site_obj.name if site_obj else None,
+                'site_shortcut': site_obj.site_shortcut if site_obj else None,
+                'service_address': s.service_address or (site_obj.address if site_obj else "") or "",
+                'equipment': s.equipment or "",
+                'service_engineer_id': s.service_engineer_id,
+                'technician_ids': _assigned_ids(s),
+            })
+
+        for v in vis_qs:
+            site_obj = (v.amc_contract.site if v.amc_contract else None) or (v.project.site if v.project else None)
+            items.append({
+                'id': v.id,
+                'work_type': 'amc_visit',
+                'work_type_label': 'AMC Visit',
+                'number': v.visit_number or f"VIS-{v.id}",
+                'service_date': v.visit_date.isoformat() if v.visit_date else "",
+                'status': v.status,
+                'status_display': v.get_status_display() if hasattr(v, 'get_status_display') else v.status,
+                'priority': v.priority,
+                'priority_display': v.get_priority_display() if hasattr(v, 'get_priority_display') else v.priority,
+                'service_type_display': v.get_visit_type_display() if hasattr(v, 'get_visit_type_display') else (v.visit_type or "AMC Visit"),
+                'contract_id': v.amc_contract.contract_id if v.amc_contract else None,
+                'project_code': v.project.project_code if v.project else None,
+                'customer_name': _cust_name(v),
+                'customer_phone': _cust_phone(v),
+                'site_name': site_obj.name if site_obj else None,
+                'site_shortcut': site_obj.site_shortcut if site_obj else None,
+                'service_address': v.visit_address or (site_obj.address if site_obj else "") or "",
+                'equipment': v.equipment or (v.amc_contract.product if v.amc_contract else "") or "",
+                'service_engineer_id': v.service_engineer_id,
+                'technician_ids': _assigned_ids(v),
+            })
+
+        reverse_sort = scope not in ('today', 'upcoming')
+        items.sort(key=lambda x: (x['service_date'] or '', x['id']), reverse=reverse_sort)
+
+        return Response({
+            'today': today.isoformat(),
+            'count': len(items),
+            'items': items,
+        }, status=status.HTTP_200_OK)
+
 
 

@@ -61,7 +61,8 @@ class AMCContract(models.Model):
         related_name='amc_contracts',
         verbose_name="Site"
     )
-    product = models.CharField(max_length=255, verbose_name="Product")
+    product = models.TextField(blank=True, default='', verbose_name="Product")
+    product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
     amc_type = models.CharField(
         max_length=50,
         choices=AMCType.choices,
@@ -418,6 +419,7 @@ class AMCService(models.Model):
         verbose_name="Project"
     )
     equipment = models.CharField(max_length=255, blank=True, null=True, verbose_name="Equipment / Machine Name")
+    product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
     serial_number = models.CharField(max_length=100, blank=True, null=True, verbose_name="Serial Number")
     service_type = models.CharField(
         max_length=50,
@@ -554,6 +556,7 @@ class AMCVisit(models.Model):
         verbose_name="Project"
     )
     equipment = models.CharField(max_length=255, blank=True, null=True, verbose_name="Equipment / Machine Name")
+    product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
     serial_number = models.CharField(max_length=100, blank=True, null=True, verbose_name="Serial Number")
     visit_type = models.CharField(
         max_length=50,

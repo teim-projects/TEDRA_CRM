@@ -4,6 +4,7 @@ import { ArrowUpRight, Layers, FileText, UserCheck, Wrench, Calendar, CheckCircl
 import Swal from "sweetalert2";
 import { getBaseApiUrl } from "../../utils/apiConfig";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
+import { isAmcVisitRecord } from "../../utils/serviceDateUtils";
 
 export default function IssueStockModal({
   isOpen,
@@ -114,12 +115,7 @@ export default function IssueStockModal({
       setJobType("PROJECT");
       setSelectedProjectId(preselectedProject.id);
     } else if (preselectedService) {
-      const isVisit = Boolean(
-        preselectedService.work_type === "amc_visit" ||
-        preselectedService.visit_number ||
-        preselectedService.contract_id ||
-        preselectedService.amc_contract
-      );
+      const isVisit = isAmcVisitRecord(preselectedService);
       if (isVisit) {
         setJobType("AMC_VISIT");
         setSelectedVisitId(preselectedService.id);

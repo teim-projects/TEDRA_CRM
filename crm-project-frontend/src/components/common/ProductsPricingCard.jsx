@@ -1,0 +1,233 @@
+import React, { useEffect, useState } from "react";
+import { Edit2, Loader2, Package, ShieldCheck, X } from "lucide-react";
+import ProductPricingEditor, {
+  calculateProductItemsTotal,
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "./ProductPricingEditor";
+
+const formatCurrency = (val) => {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return "₹0";
+  return `₹${num.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+};
+
+const formatDlpDate = (val) => {
+  if (!val) return "—";
+  const dt = new Date(val);
+  if (Number.isNaN(dt.getTime())) return String(val);
+  return dt.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const ProductsPricingCard = ({
+  title = "Products & Pricing",
+  productItems = [],
+  fallbackNames = [],
+  catalogProducts = [],
+  canEdit = false,
+  onSave,
+  valueLabel = "Products Total",
+  showDlp = false,
+  defaultDlpStartDate = "",
+}) => {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [draftItems, setDraftItems] = useState([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const displayItems = normalizeProductItemsForForm(
+    productItems,
+    fallbackNames,
+    catalogProducts
+  );
+  const grandTotal = calculateProductItemsTotal(displayItems);
+
+  useEffect(() => {
+    if (isModalOpen) {
+      setDraftItems(
+        normalizeProductItemsForForm(productItems, fallbackNames, catalogProducts)
+      );
+      setErrorMsg("");
+    }
+  }, [isModalOpen, productItems, fallbackNames, catalogProducts]);
+
+  const handleSave = async () => {
+    if (typeof onSave !== "function") return;
+    const cleaned = sanitizeProductItemsForPayload(draftItems);
+    const total = calculateProductItemsTotal(cleaned);
+    setIsSaving(true);
+    setErrorMsg("");
+    try {
+      await onSave(cleaned, total);
+      setIsModalOpen(false);
+    } catch (err) {
+      setErrorMsg(
+        err?.response?.data?.detail ||
+          err?.message ||
+          "Failed to update products & pricing."
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <Package className="w-4 h-4" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-900 truncate">{title}</h3>
+            {displayItems.length > 0 && (
+              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                {displayItems.length}
+              </span>
+            )}
+          </div>
+
+          {canEdit && typeof onSave === "function" && (
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shrink-0"
+            >
+              <Edit2 className="w-3 h-3 text-indigo-600" />
+              {displayItems.length > 0 ? "Edit Pricing" : "Add Products"}
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3">
+          {displayItems.length === 0 ? (
+            <p className="text-xs text-slate-400 italic py-2">
+              No products added yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {displayItems.map((item, idx) => {
+                const qty = Math.max(1, Number(item.quantity || 1));
+                const price = Math.max(0, Number(item.price || 0));
+                const rowTotal = qty * price;
+                return (
+                  <div
+                    key={`${item.product_id || "item"}-${idx}`}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800 break-words">
+                        {idx + 1}. {item.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Qty: {qty} × {formatCurrency(price)}
+                      </p>
+                      {(item.dlp_duration_months || item.dlp_start_date || item.dlp_end_date) && (
+                        <p className="text-[11px] text-emerald-700 font-medium mt-1 inline-flex items-center gap-1 flex-wrap">
+                          <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span>
+                            DLP{item.dlp_duration_months ? ` (${item.dlp_duration_months}M)` : ""}:{" "}
+                            {formatDlpDate(item.dlp_start_date)} – {formatDlpDate(item.dlp_end_date)}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs font-bold text-slate-800">
+                        {formatCurrency(rowTotal)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 text-xs">
+                <span className="font-medium text-slate-500">{valueLabel}</span>
+                <span className="font-bold text-slate-900">
+                  {formatCurrency(grandTotal)}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {isModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4"
+          onClick={() => !isSaving && setIsModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                  <Package className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">{title}</h4>
+                  <p className="text-xs text-slate-500">
+                    Add or remove products and update per-product unit pricing.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setIsModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
+              {errorMsg && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {errorMsg}
+                </div>
+              )}
+              <ProductPricingEditor
+                catalogProducts={catalogProducts}
+                value={draftItems}
+                onChange={(nextItems) => setDraftItems(nextItems)}
+                disabled={isSaving}
+                label="Products & Per-Product Pricing"
+                showDlp={showDlp}
+                defaultDlpStartDate={defaultDlpStartDate}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 border-t border-slate-100 bg-slate-50/60">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleSave}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Save Products & Pricing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default ProductsPricingCard;

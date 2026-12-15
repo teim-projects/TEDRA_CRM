@@ -21,13 +21,18 @@ export default function TechnicianStockLogModal({
   isOpen,
   onClose,
   technician,
-  baseApi
+  baseApi,
+  initialTab = "serviceWise",
+  initialServiceScope = "today",
 }) {
   const api = (baseApi || getBaseApiUrl() || "http://localhost:8000").replace(/\/$/, "");
 
   const [transactions, setTransactions] = useState([]);
+  const [scheduleItems, setScheduleItems] = useState([]);
+  const [serverToday, setServerToday] = useState(() => new Date().toISOString().split("T")[0]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("serviceWise"); // "serviceWise" | "timeline"
+  const [activeTab, setActiveTab] = useState(initialTab); // "services" | "serviceWise" | "timeline"
+  const [serviceScope, setServiceScope] = useState(initialServiceScope); // "today" | "upcoming" | "amc_visits" | "single_services" | "all"
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL"); // "ALL" | "IN_HAND" | "RECONCILED"
 
@@ -59,13 +64,13 @@ export default function TechnicianStockLogModal({
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       };
 
-      const res = await fetch(
-        `${api}/inventory/transactions/?technician=${technician.id}&limit=500`,
-        { headers }
-      );
+      const [txRes, schedRes] = await Promise.all([
+        fetch(`${api}/inventory/transactions/?technician=${technician.id}&limit=500`, { headers }),
+        fetch(`${api}/technician/schedule/?technician_id=${technician.id}&scope=all`, { headers }),
+      ]);
 
-      if (res.ok) {
-        const data = await res.json();
+      if (txRes.ok) {
+        const data = await txRes.json();
         const list = Array.isArray(data.results)
           ? data.results
           : Array.isArray(data)
@@ -73,18 +78,30 @@ export default function TechnicianStockLogModal({
           : [];
         setTransactions(list);
       }
+      if (schedRes.ok) {
+        const sData = await schedRes.json();
+        if (sData?.today) setServerToday(sData.today);
+        setScheduleItems(Array.isArray(sData?.items) ? sData.items : []);
+      } else {
+        setScheduleItems([]);
+      }
     } catch (err) {
-      console.error("Error fetching technician stock transactions:", err);
+      console.error("Error fetching technician logs:", err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (isOpen && technician?.id) {
-      fetchTechTransactions();
+    if (isOpen) {
+      setActiveTab(initialTab || "serviceWise");
+      setServiceScope(initialServiceScope || "today");
+      setSearchQuery("");
+      if (technician?.id) {
+        fetchTechTransactions();
+      }
     }
-  }, [isOpen, technician?.id]);
+  }, [isOpen, technician?.id, initialTab, initialServiceScope]);
 
   const formatDate = (isoStr) => {
     if (!isoStr) return "-";
@@ -255,6 +272,44 @@ export default function TechnicianStockLogModal({
     });
   }, [transactions, searchQuery]);
 
+  const todayActiveCount = useMemo(
+    () =>
+      scheduleItems.filter(
+        (item) =>
+          (item.service_date === serverToday || item.status === "in_progress") &&
+          item.status !== "completed"
+      ).length,
+    [scheduleItems, serverToday]
+  );
+
+  const filteredScheduleRows = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return scheduleItems.filter((item) => {
+      if (serviceScope === "today") {
+        const isToday = item.service_date === serverToday || item.status === "in_progress";
+        if (!isToday) return false;
+      } else if (serviceScope === "upcoming") {
+        const isUpcoming = item.service_date && item.service_date > serverToday && item.status !== "completed";
+        if (!isUpcoming) return false;
+      } else if (serviceScope === "amc_visits") {
+        if (item.work_type !== "amc_visit") return false;
+      } else if (serviceScope === "single_services") {
+        if (item.work_type !== "single_service") return false;
+      }
+
+      if (!q) return true;
+      return (
+        item.number?.toLowerCase().includes(q) ||
+        item.customer_name?.toLowerCase().includes(q) ||
+        item.site_name?.toLowerCase().includes(q) ||
+        item.equipment?.toLowerCase().includes(q) ||
+        item.contract_id?.toLowerCase().includes(q) ||
+        item.service_date?.toLowerCase().includes(q) ||
+        item.service_type_display?.toLowerCase().includes(q)
+      );
+    });
+  }, [scheduleItems, serviceScope, serverToday, searchQuery]);
+
   if (!isOpen) return null;
 
   return (
@@ -354,8 +409,27 @@ export default function TechnicianStockLogModal({
         </div>
 
         {/* TABS & SEARCH BAR */}
-        <div className="px-6 py-2.5 bg-white border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-fit">
+        <div className="px-6 py-2.5 bg-white border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg w-fit">
+            <button
+              onClick={() => setActiveTab("services")}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === "services"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span>Services &amp; Visits ({scheduleItems.length})</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  todayActiveCount === 0
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {todayActiveCount === 0 ? "Free Today" : `${todayActiveCount} Today`}
+              </span>
+            </button>
             <button
               onClick={() => setActiveTab("serviceWise")}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
@@ -364,7 +438,7 @@ export default function TechnicianStockLogModal({
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Job & Service Ledger ({serviceWiseReconciliation.length})
+              Job &amp; Stock Ledger ({serviceWiseReconciliation.length})
             </button>
             <button
               onClick={() => setActiveTab("timeline")}
@@ -378,17 +452,49 @@ export default function TechnicianStockLogModal({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative w-full sm:w-56">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search job ref, item..."
+                placeholder={
+                  activeTab === "services"
+                    ? "Search job #, customer, date..."
+                    : "Search job ref, item..."
+                }
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white transition-all"
               />
             </div>
+
+            {activeTab === "services" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setServiceScope("today")}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    serviceScope === "today"
+                      ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Today's Services</span>
+                </button>
+                <select
+                  value={serviceScope}
+                  onChange={(e) => setServiceScope(e.target.value)}
+                  className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="today">Today's Services &amp; Visits</option>
+                  <option value="upcoming">Upcoming Services &amp; Visits</option>
+                  <option value="amc_visits">AMC Visits Only</option>
+                  <option value="single_services">Single Services Only</option>
+                  <option value="all">All Services &amp; AMC Visits</option>
+                </select>
+              </>
+            )}
 
             {activeTab === "serviceWise" && (
               <select
@@ -409,7 +515,165 @@ export default function TechnicianStockLogModal({
           {loading ? (
             <div className="py-16 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-2">
               <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
-              <span>Loading technician inventory movements...</span>
+              <span>Loading technician logs &amp; schedule...</span>
+            </div>
+          ) : activeTab === "services" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold border ${
+                      todayActiveCount === 0
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-amber-50 text-amber-800 border-amber-200"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        todayActiveCount === 0 ? "bg-emerald-500" : "bg-amber-500"
+                      }`}
+                    />
+                    {todayActiveCount === 0
+                      ? "Free Today (No active jobs today)"
+                      : `Busy Today (${todayActiveCount} active ${todayActiveCount === 1 ? "job" : "jobs"} today)`}
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Showing <strong>{filteredScheduleRows.length}</strong>{" "}
+                  {filteredScheduleRows.length === 1 ? "record" : "records"} · Today: {formatDate(serverToday)}
+                </span>
+              </div>
+
+              {filteredScheduleRows.length === 0 ? (
+                <div className="py-14 text-center text-slate-400 text-xs space-y-1.5 border border-dashed border-slate-200 rounded-xl">
+                  <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="font-semibold text-slate-700">
+                    {serviceScope === "today"
+                      ? `${technicianName} is free today — no services or AMC visits scheduled for today.`
+                      : "No Services or AMC Visits Found"}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Try changing the dropdown above to "Upcoming Services &amp; Visits" or "All Services &amp; AMC Visits".
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/90 text-slate-600 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider">
+                        <th className="py-2.5 px-3 whitespace-nowrap">Service / Visit Date</th>
+                        <th className="py-2.5 px-3">Ref # &amp; Type</th>
+                        <th className="py-2.5 px-3">Customer &amp; Site</th>
+                        <th className="py-2.5 px-3">Equipment / Job</th>
+                        <th className="py-2.5 px-3 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredScheduleRows.map((item) => {
+                        const isToday = item.service_date === serverToday;
+                        const isUpcoming = item.service_date && item.service_date > serverToday;
+                        const statusColor =
+                          item.status === "completed"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : item.status === "in_progress"
+                            ? "bg-sky-50 text-sky-700 border-sky-200"
+                            : item.status === "pending_parts"
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-slate-100 text-slate-700 border-slate-200";
+                        return (
+                          <tr
+                            key={`${item.work_type}-${item.id}`}
+                            className={`hover:bg-slate-50/80 transition-colors ${
+                              isToday ? "bg-blue-50/25" : ""
+                            }`}
+                          >
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="font-bold text-slate-800">
+                                  {formatDate(item.service_date)}
+                                </span>
+                                {isToday ? (
+                                  <span className="inline-block w-fit px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                    Today
+                                  </span>
+                                ) : isUpcoming ? (
+                                  <span className="inline-block w-fit px-1.5 py-0.2 rounded text-[10px] font-semibold bg-blue-50 text-blue-700">
+                                    Upcoming
+                                  </span>
+                                ) : (
+                                  <span className="inline-block w-fit px-1.5 py-0.2 rounded text-[10px] font-medium bg-slate-100 text-slate-500">
+                                    Past
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="font-mono font-bold text-blue-700">
+                                  {item.number}
+                                </span>
+                                <span
+                                  className={`inline-block w-fit px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                                    item.work_type === "amc_visit"
+                                      ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                      : "bg-sky-50 text-sky-700 border border-sky-200"
+                                  }`}
+                                >
+                                  {item.work_type_label}
+                                </span>
+                                {item.contract_id && (
+                                  <span className="text-[10px] font-mono text-slate-400">
+                                    AMC: {item.contract_id}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3">
+                              <div className="max-w-[210px]">
+                                <p className="font-semibold text-slate-800 truncate" title={item.customer_name}>
+                                  {item.customer_name || "-"}
+                                </p>
+                                {item.site_name && (
+                                  <p className="text-[11px] text-slate-500 truncate" title={item.site_name}>
+                                    {item.site_name}
+                                    {item.site_shortcut ? ` (${item.site_shortcut})` : ""}
+                                  </p>
+                                )}
+                                {item.service_address && (
+                                  <p className="text-[10px] text-slate-400 truncate" title={item.service_address}>
+                                    {item.service_address}
+                                  </p>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3">
+                              <div className="max-w-[200px]">
+                                <p className="font-medium text-slate-700 truncate" title={item.equipment}>
+                                  {item.equipment || "-"}
+                                </p>
+                                <p className="text-[10px] text-slate-400 capitalize">
+                                  {item.service_type_display || "-"}
+                                </p>
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize ${statusColor}`}
+                              >
+                                {item.status_display || item.status}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           ) : activeTab === "serviceWise" ? (
             /* SERVICE-WISE RECONCILIATION TABLE */

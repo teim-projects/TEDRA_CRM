@@ -42,8 +42,9 @@ import UploadAttachmentModal from "../technician/UploadAttachmentModal";
 import CompleteVisitModal from "../technician/CompleteVisitModal";
 import IssueStockModal from "../inventory/IssueStockModal";
 import GeoLocationBadge from "../common/GeoLocationBadge";
+import ProductsPricingCard from "../common/ProductsPricingCard";
 import { navigateToLocation, getGoogleMapsPinUrl, getCurrentCoordinates } from "../../utils/navigation";
-import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
+import { isServiceDue, formatDisplayDate, isAmcVisitRecord } from "../../utils/serviceDateUtils";
 
 export default function ServiceDetailView({
   service,
@@ -103,6 +104,44 @@ export default function ServiceDetailView({
   }, [attachments, attachmentFilter]);
 
   const BASE_API = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+  const [catalogProducts, setCatalogProducts] = useState([]);
+
+  useEffect(() => {
+    if (!BASE_API || !token) return;
+    fetch(`${BASE_API}/product/products/?limit=100`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) =>
+        setCatalogProducts(Array.isArray(d?.results) ? d.results : Array.isArray(d) ? d : [])
+      )
+      .catch(() => {});
+  }, [BASE_API, token]);
+
+  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+    const payload = {
+      product_items: cleanItems,
+      equipment: cleanItems.map((it) => it.name).join(", "),
+      ...(totalAmount > 0 ? { service_cost: totalAmount } : {}),
+    };
+    const res = await fetch(`${BASE_API}/amc/services/${currentService.id}/`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Failed to update service products & pricing.");
+    }
+    const updated = await res.json();
+    setCurrentService((prev) => ({ ...prev, ...updated }));
+    if (typeof onRefresh === "function") {
+      onRefresh(updated);
+    }
+  };
 
   // Role detection: Superadmin can directly issue stock; Technicians can only request stock
   const { userRole, userInfo, hasPermission } = useUserRole(BASE_API);
@@ -140,12 +179,7 @@ export default function ServiceDetailView({
 
   const fetchNotes = async () => {
     if (!currentService?.id) return;
-    const isVisit = Boolean(
-      currentService.work_type === "amc_visit" ||
-      currentService.amc_contract ||
-      currentService.visit_number ||
-      currentService.visit_index !== undefined
-    );
+    const isVisit = isAmcVisitRecord(currentService);
     const endpoint = isVisit
       ? `${BASE_API}/amc/visits/${currentService.id}/notes/`
       : `${BASE_API}/amc/services/${currentService.id}/notes/`;
@@ -168,12 +202,7 @@ export default function ServiceDetailView({
 
   const fetchAttachments = async () => {
     if (!currentService?.id) return;
-    const isVisit = Boolean(
-      currentService.work_type === "amc_visit" ||
-      currentService.amc_contract ||
-      currentService.visit_number ||
-      currentService.visit_index !== undefined
-    );
+    const isVisit = isAmcVisitRecord(currentService);
     const endpoint = isVisit
       ? `${BASE_API}/amc/visits/${currentService.id}/attachments/`
       : `${BASE_API}/amc/services/${currentService.id}/attachments/`;
@@ -216,12 +245,7 @@ export default function ServiceDetailView({
 
   const fetchIssuedStock = async () => {
     if (!currentService?.id) return;
-    const isVisit = Boolean(
-      currentService.work_type === "amc_visit" ||
-      currentService.amc_contract ||
-      currentService.visit_number ||
-      currentService.visit_index !== undefined
-    );
+    const isVisit = isAmcVisitRecord(currentService);
     const targetParam = isVisit ? `visit=${currentService.id}` : `service=${currentService.id}`;
     setLoadingIssuedStock(true);
     try {
@@ -345,12 +369,7 @@ export default function ServiceDetailView({
     setSavingDetails(true);
     setDetailsError("");
 
-    const isVisit = Boolean(
-      currentService.work_type === "amc_visit" ||
-      currentService.amc_contract ||
-      currentService.visit_number ||
-      currentService.visit_index !== undefined
-    );
+    const isVisit = isAmcVisitRecord(currentService);
 
     const endpoint = isVisit
       ? `${BASE_API}/amc/visits/${currentService.id}/`
@@ -472,14 +491,16 @@ export default function ServiceDetailView({
     safeService.project_details?.project_code ||
     "";
 
-  const isAMCVisit = Boolean(
-    safeService.work_type === "amc_visit" ||
-    safeService.amc_contract ||
+  const isAMCVisit = isAmcVisitRecord(safeService);
+  const linkedAmcNumber =
+    safeService.amc_contract_details?.contract_id ||
+    safeService.amc_contract_number ||
     safeService.contract_id ||
-    safeService.visit_number ||
-    safeService.visit_index !== undefined ||
-    safeService.service_category === "amc_service"
-  );
+    (safeService.amc_contract ? `AMC-${safeService.amc_contract}` : "");
+  const linkedProjectCode =
+    safeService.project_details?.project_code ||
+    safeService.project_code ||
+    (safeService.project ? `PRJ-${safeService.project}` : "");
 
   const techniciansList = useMemo(() => {
     if (!currentService) return [];
@@ -646,12 +667,7 @@ export default function ServiceDetailView({
 
     // 3. Log departure milestone to backend
     try {
-      const isVisit = Boolean(
-        currentService.work_type === "amc_visit" ||
-        currentService.amc_contract ||
-        currentService.visit_number ||
-        currentService.visit_index !== undefined
-      );
+      const isVisit = isAmcVisitRecord(currentService);
       await fetch(`${BASE_API}/technician/services/${currentService.id}/start-journey/`, {
         method: "POST",
         headers: {
@@ -745,7 +761,7 @@ export default function ServiceDetailView({
     "";
   const isDateDue = isServiceDue(scheduledDateVal);
   const formattedScheduledDate = formatDisplayDate(scheduledDateVal);
-  const isVisit = Boolean(currentService?.work_type === "amc_visit" || currentService?.contract_id || currentService?.visit_number);
+  const isVisit = isAmcVisitRecord(currentService);
 
   // Quick Status changer
   const handleQuickStatusChange = async (newStatus) => {
@@ -1070,12 +1086,20 @@ export default function ServiceDetailView({
               <span
                 className={`text-[8px] sm:text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 truncate max-w-[65%] ${isAMCVisit
                   ? "bg-teal-50 text-teal-700 border border-teal-200"
-                  : parseFloat(currentService.service_cost || 0) > 0
-                    ? "bg-sky-50 text-sky-700 border border-sky-200"
-                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : linkedAmcNumber
+                    ? "bg-purple-50 text-purple-700 border border-purple-200"
+                    : parseFloat(currentService.service_cost || 0) > 0
+                      ? "bg-sky-50 text-sky-700 border border-sky-200"
+                      : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
               >
-                {isAMCVisit ? "AMC Contract" : parseFloat(currentService.service_cost || 0) > 0 ? "Billable" : "Warranty"}
+                {isAMCVisit
+                  ? "AMC Contract"
+                  : linkedAmcNumber
+                    ? "AMC Linked"
+                    : parseFloat(currentService.service_cost || 0) > 0
+                      ? "Billable"
+                      : "Warranty"}
               </span>
             </div>
             <span className="text-xs sm:text-[13px] font-bold text-slate-900 block mt-1 truncate">
@@ -1083,16 +1107,22 @@ export default function ServiceDetailView({
                 ? "AMC Covered"
                 : parseFloat(currentService.service_cost || 0) > 0
                   ? "Chargeable"
-                  : "Warranty / Included"}
+                  : linkedAmcNumber
+                    ? "AMC Covered"
+                    : "Warranty / Included"}
             </span>
             <span className="text-[10px] text-slate-500 font-normal block mt-0.5 truncate">
               {isAMCVisit
-                ? currentService.contract_id
-                  ? `AMC (${currentService.contract_id})`
+                ? linkedAmcNumber
+                  ? `AMC (${linkedAmcNumber})`
                   : "Contract covered"
-                : parseFloat(currentService.service_cost || 0) > 0
-                  ? `Standard · ₹${parseFloat(currentService.service_cost).toLocaleString("en-IN")}`
-                  : "Warranty covered"}
+                : linkedAmcNumber
+                  ? parseFloat(currentService.service_cost || 0) > 0
+                    ? `${linkedAmcNumber} · ₹${parseFloat(currentService.service_cost).toLocaleString("en-IN")}`
+                    : `Linked: ${linkedAmcNumber}`
+                  : parseFloat(currentService.service_cost || 0) > 0
+                    ? `Standard · ₹${parseFloat(currentService.service_cost).toLocaleString("en-IN")}`
+                    : "Warranty covered"}
             </span>
           </div>
 
@@ -1109,9 +1139,17 @@ export default function ServiceDetailView({
                 <span className="text-[9px] bg-amber-50 text-amber-700 font-bold px-1.5 py-0.5 rounded border border-amber-200 shrink-0">
                   Unallocated
                 </span>
+              ) : currentService.approval_summary?.all_approved ? (
+                <span className="text-[9px] bg-emerald-50 text-emerald-700 font-bold px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
+                  ✓ Approved
+                </span>
+              ) : currentService.approval_summary?.any_approved ? (
+                <span className="text-[9px] bg-sky-50 text-sky-700 font-bold px-1.5 py-0.5 rounded border border-sky-200 shrink-0">
+                  {currentService.approval_summary.approved_count}/{currentService.approval_summary.assigned_count} Approved
+                </span>
               ) : (
-                <span className="text-[10px] text-cyan-600 font-semibold group-hover:underline shrink-0">
-                  Change
+                <span className="text-[9px] bg-amber-50 text-amber-700 font-bold px-1.5 py-0.5 rounded border border-amber-200 shrink-0">
+                  Pending Approval
                 </span>
               )}
             </div>
@@ -1237,6 +1275,25 @@ export default function ServiceDetailView({
                     {currentService.resolution_notes || "—"}
                   </span>
                 </div>
+
+                {/* Linked Project & Linked AMC Contract */}
+                {(linkedProjectCode || linkedAmcNumber) && (
+                  <div className="py-2.5 flex flex-col sm:grid sm:grid-cols-3 gap-1 sm:gap-2 items-start border-b border-slate-100">
+                    <span className="text-slate-400 font-medium text-[11px] sm:text-xs">Linked Project / AMC</span>
+                    <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+                      {linkedProjectCode && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold">
+                          Project: <span className="font-mono font-bold">{linkedProjectCode}</span>
+                        </span>
+                      )}
+                      {linkedAmcNumber && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 text-[11px] font-semibold">
+                          AMC: <span className="font-mono font-bold">{linkedAmcNumber}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Linked Parking Facility / Site */}
                 {(siteObj || siteName) && (
@@ -2130,11 +2187,17 @@ export default function ServiceDetailView({
                     const fullName = getTechName(tech);
                     const roleTitle = getTechRole(tech);
                     const phone = getTechPhone(tech);
+                    const techApproval = Array.isArray(currentService.technician_approvals)
+                      ? currentService.technician_approvals.find(
+                          (a) => String(a.technician_id) === String(tech.id)
+                        )
+                      : null;
+                    const isTechApproved = Boolean(techApproval?.approved);
 
                     return (
                       <div
                         key={tech.id || idx}
-                        className="flex items-center justify-between p-3 bg-slate-50/80 rounded-xl border border-slate-200/70"
+                        className="flex items-center justify-between p-3 bg-slate-50/80 rounded-xl border border-slate-200/70 gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0">
@@ -2145,7 +2208,9 @@ export default function ServiceDetailView({
                               {fullName}
                             </span>
                             <span className="text-[10px] text-slate-400 block truncate mt-0.5">
-                              {roleTitle}
+                              {isTechApproved && techApproval?.approved_at
+                                ? `Approved on ${formatDateTimeStr(techApproval.approved_at)}`
+                                : roleTitle}
                             </span>
                           </div>
                         </div>
@@ -2171,18 +2236,18 @@ export default function ServiceDetailView({
                             </>
                           )}
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase shrink-0 ${currentService.status === "completed"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200/60"
-                              : currentService.status === "in_progress"
-                                ? "bg-sky-50 text-sky-700 border-sky-200/60"
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase shrink-0 ${
+                              isTechApproved
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200/60"
                                 : "bg-amber-50 text-amber-700 border-amber-200/60"
-                              }`}
+                            }`}
+                            title={
+                              isTechApproved && techApproval?.approved_at
+                                ? `Approved on ${formatDateTimeStr(techApproval.approved_at)}`
+                                : "Technician has not clicked Approve on dashboard yet"
+                            }
                           >
-                            {currentService.status === "completed"
-                              ? "Job complete"
-                              : currentService.status === "in_progress"
-                                ? "On-Site"
-                                : "Assigned"}
+                            {isTechApproved ? "✓ Approved" : "⏳ Pending Approval"}
                           </span>
                         </div>
                       </div>
@@ -2404,6 +2469,27 @@ export default function ServiceDetailView({
                 )}
               </div>
             </div>
+
+            <ProductsPricingCard
+              title="Products & Pricing"
+              productItems={
+                Array.isArray(currentService.product_items) &&
+                currentService.product_items.length > 0
+                  ? currentService.product_items
+                  : isVisit
+                    ? currentService.amc_contract_details?.product_items || []
+                    : []
+              }
+              fallbackNames={
+                currentService.equipment ||
+                currentService.amc_contract_details?.product ||
+                currentService.project_details?.product
+              }
+              catalogProducts={catalogProducts}
+              canEdit={canEdit && !isVisit}
+              onSave={handleSaveProductPricing}
+              valueLabel="Products Total"
+            />
 
             {/* BOX 2: Payment (From Figma Screenshot) */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-6 space-y-4">
@@ -2627,7 +2713,7 @@ export default function ServiceDetailView({
           onClose={() => setAllocateModalOpen(false)}
           entity={currentService}
           endpoint={
-            currentService?.work_type === "amc_visit" || currentService?.contract_id || currentService?.visit_number
+            isAmcVisitRecord(currentService)
               ? `${BASE_API}/amc/visits/${currentService.id}/allocate-technicians/`
               : `${BASE_API}/amc/services/${currentService.id}/allocate-technicians/`
           }

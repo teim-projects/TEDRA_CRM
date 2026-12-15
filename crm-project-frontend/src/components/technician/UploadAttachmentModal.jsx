@@ -9,6 +9,7 @@ import {
   AlertCircle,
   Paperclip,
 } from "lucide-react";
+import { isAmcVisitRecord } from "../../utils/serviceDateUtils";
 
 export default function UploadAttachmentModal({
   service,
@@ -69,9 +70,7 @@ export default function UploadAttachmentModal({
     const token = localStorage.getItem("access") || localStorage.getItem("token") || "";
     try {
       const formData = new FormData();
-      const workType =
-        service.work_type ||
-        (service.visit_number || service.contract_id ? "amc_visit" : "single_service");
+      const workType = isAmcVisitRecord(service) ? "amc_visit" : "single_service";
 
       formData.append("work_type", workType);
       formData.append("stage", stage);

@@ -8,11 +8,15 @@ from .views import (
     TechnicianServiceActionViewSet,
     TechnicianDailyFieldMapView,
     TechnicianLiveLocationUpdateView,
+    TechnicianAssignmentApproveView,
+    TechnicianScheduleSummaryView,
 )
 
 urlpatterns = [
     path('dashboard/', TechnicianDashboardView.as_view(), name='technician-dashboard'),
     path('live-location/update/', TechnicianLiveLocationUpdateView.as_view(), name='technician-live-location-update'),
+    path('assignments/approve/', TechnicianAssignmentApproveView.as_view(), name='technician-assignment-approve'),
+    path('schedule/', TechnicianScheduleSummaryView.as_view(), name='technician-schedule'),
     path('todays-work/', TechnicianTodaysWorkListView.as_view(), name='technician-todays-work'),
     path('work-desk/', TechnicianWorkDeskListView.as_view(), name='technician-work-desk'),
     path('completed-work/', TechnicianCompletedWorkListView.as_view(), name='technician-completed-work'),

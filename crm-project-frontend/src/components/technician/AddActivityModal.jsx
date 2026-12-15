@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, MessageSquare, AlertCircle, Send } from "lucide-react";
+import { isAmcVisitRecord } from "../../utils/serviceDateUtils";
 
 export default function AddActivityModal({ service, isOpen, onClose, onSuccess, baseApi }) {
   if (!isOpen || !service) return null;
@@ -30,7 +31,7 @@ export default function AddActivityModal({ service, isOpen, onClose, onSuccess, 
         body: JSON.stringify({
           action: actionType,
           notes: notes.trim(),
-          work_type: service.work_type || (service.amc_contract || service.visit_number || service.visit_index !== undefined ? "amc_visit" : "single_service"),
+          work_type: isAmcVisitRecord(service) ? "amc_visit" : "single_service",
         }),
       });
 

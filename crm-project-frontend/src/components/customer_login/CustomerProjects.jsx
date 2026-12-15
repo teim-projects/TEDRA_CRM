@@ -12,8 +12,10 @@ import {
   ShieldCheck,
   FileText,
   UserCheck,
+  Wrench,
 } from "lucide-react";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import ProductsPricingCard from "../common/ProductsPricingCard";
 import {
   fetchCustomerPortal,
   formatINR,
@@ -219,6 +221,15 @@ export default function CustomerProjects() {
             </div>
           </div>
 
+          {/* Products & Pricing */}
+          <ProductsPricingCard
+            title="Products & Pricing"
+            productItems={selectedProject.product_items || []}
+            fallbackNames={selectedProject.product}
+            canEdit={false}
+            valueLabel="Products Total"
+          />
+
           {/* Assigned Technicians & Project Executive */}
           <div className="space-y-4">
             <div>
@@ -241,17 +252,6 @@ export default function CustomerProjects() {
                 <TechnicianListCard
                   people={[{ ...exec, displayRole: exec.role_name || "Project Executive" }]}
                 />
-              </div>
-            )}
-
-            {selectedProject.team_members && (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                  Team Notes
-                </span>
-                <p className="text-xs text-slate-700 whitespace-pre-wrap">
-                  {selectedProject.team_members}
-                </p>
               </div>
             )}
           </div>
@@ -294,6 +294,17 @@ export default function CustomerProjects() {
               <p className="text-xs text-slate-700 whitespace-pre-wrap">
                 {selectedProject.project_scope_requirements || "No additional scope notes recorded."}
               </p>
+              {(selectedProject.dlp_start_date || selectedProject.dlp_end_date || selectedProject.dlp_duration_months) && (
+                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
+                  <span>
+                    DLP / Warranty
+                    {selectedProject.dlp_duration_months ? ` (${selectedProject.dlp_duration_months} Months)` : ""}:{" "}
+                    {formatPortalDate(selectedProject.dlp_start_date)} –{" "}
+                    {formatPortalDate(selectedProject.dlp_end_date)}
+                  </span>
+                </div>
+              )}
               {(selectedProject.amc_start_date || selectedProject.amc_end_date) && (
                 <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -305,6 +316,49 @@ export default function CustomerProjects() {
               )}
             </div>
           </div>
+
+          {Array.isArray(selectedProject.linked_services) && selectedProject.linked_services.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Wrench className="w-4 h-4 text-sky-600" />
+                <span>Linked Services ({selectedProject.linked_services.length})</span>
+              </h2>
+              <div className="space-y-2.5">
+                {selectedProject.linked_services.map((srv) => (
+                  <div
+                    key={srv.id}
+                    className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="font-mono text-[11px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
+                          {srv.service_number}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900">
+                          {srv.service_type_display || srv.service_type}
+                        </span>
+                        {srv.amc_contract_number && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                            AMC: {srv.amc_contract_number}
+                          </span>
+                        )}
+                      </div>
+                      <StatusBadge status={srv.status} label={srv.status_display} />
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Scheduled: {formatPortalDate(srv.service_date)}
+                      {srv.completion_date ? ` · Completed: ${formatPortalDate(srv.completion_date)}` : ""}
+                    </p>
+                    {(srv.description || srv.resolution_notes) && (
+                      <p className="text-xs text-slate-600">
+                        {srv.resolution_notes ? `Work Done: ${srv.resolution_notes}` : srv.description}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );

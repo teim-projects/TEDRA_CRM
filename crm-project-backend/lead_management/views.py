@@ -251,6 +251,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 'amc_contracts',
                 'technicians',
                 'technicians__role',
+                'technician_approvals',
+                'technician_approvals__technician',
                 'customer__projects',
                 'customer__referred_leads',
             )
@@ -331,6 +333,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         project.technicians.set(tech_ids)
         project.save()
+        from technician.approval_utils import prune_unassigned_approvals
+        prune_unassigned_approvals(project, 'project')
         serializer = self.get_serializer(project)
         return Response({
             "message": "Project allocated to technicians successfully",

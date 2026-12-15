@@ -15,7 +15,7 @@ import {
   Layers,
   Wrench
 } from "lucide-react";
-import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
+import { isServiceDue, formatDisplayDate, isAmcVisitRecord } from "../../utils/serviceDateUtils";
 import { getCurrentCoordinates } from "../../utils/navigation";
 import { getBaseApiUrl } from "../../utils/apiConfig";
 
@@ -45,12 +45,7 @@ export default function CompleteVisitModal({ service, isOpen, onClose, onSuccess
       setLoadingIssuedItems(true);
       try {
         const token = localStorage.getItem("access") || localStorage.getItem("token") || "";
-        const isVisit = Boolean(
-          service.work_type === "amc_visit" ||
-          service.visit_number ||
-          service.contract_id ||
-          service.amc_contract
-        );
+        const isVisit = isAmcVisitRecord(service);
         const targetQuery = isVisit ? `visit=${service.id}` : `service=${service.id}`;
         const res = await fetch(`${api}/inventory/transactions/?${targetQuery}`, {
           headers: {
@@ -223,7 +218,7 @@ export default function CompleteVisitModal({ service, isOpen, onClose, onSuccess
       const formData = new FormData();
       formData.append(
         "work_type",
-        service.work_type || (service.visit_number || service.contract_id ? "amc_visit" : "single_service")
+        isAmcVisitRecord(service) ? "amc_visit" : "single_service"
       );
       formData.append("completion_date", completionDate);
       formData.append("diagnosis", diagnosis.trim());

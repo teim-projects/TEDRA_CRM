@@ -368,6 +368,23 @@ export default function CycleVisitsModal({
                               {techNames}
                             </span>
                           </div>
+                          {v.approval_summary?.assigned_count > 0 && (
+                            <span
+                              className={`text-[9px] font-bold block mt-0.5 ${
+                                v.approval_summary.all_approved
+                                  ? "text-emerald-600"
+                                  : v.approval_summary.any_approved
+                                  ? "text-sky-600"
+                                  : "text-amber-600"
+                              }`}
+                            >
+                              {v.approval_summary.all_approved
+                                ? "✓ Tech Approved"
+                                : v.approval_summary.any_approved
+                                ? `${v.approval_summary.approved_count}/${v.approval_summary.assigned_count} Approved`
+                                : "⏳ Pending Approval"}
+                            </span>
+                          )}
                         </td>
 
                         {/* Site & Scope */}

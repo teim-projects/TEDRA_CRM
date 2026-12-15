@@ -613,6 +613,7 @@ class Project(models.Model):
         verbose_name="Site"
     )
     product = models.JSONField(blank=True, null=True, default=list, verbose_name="Product(s)")
+    product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
     project_executive = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -625,13 +626,15 @@ class Project(models.Model):
     expected_to_go_live = models.DateField(blank=True, null=True, verbose_name="Expected to Go Live")
     amc_start_date = models.DateField(blank=True, null=True, verbose_name="AMC Start Date")
     amc_end_date = models.DateField(blank=True, null=True, verbose_name="AMC End Date")
+    dlp_start_date = models.DateField(blank=True, null=True, verbose_name="DLP / Warranty Start Date")
+    dlp_end_date = models.DateField(blank=True, null=True, verbose_name="DLP / Warranty End Date")
+    dlp_duration_months = models.PositiveIntegerField(blank=True, null=True, verbose_name="DLP / Warranty Duration (Months)")
     project_stage = models.CharField(
         max_length=50,
         choices=ProjectStage.choices,
         default=ProjectStage.ORDER_CONFIRMED,
         verbose_name="Project Stage"
     )
-    no_of_user = models.CharField(max_length=50, blank=True, null=True, verbose_name="Number of Users")
     project_value = models.DecimalField(
         max_digits=15,
         decimal_places=2,
@@ -641,7 +644,6 @@ class Project(models.Model):
         verbose_name="Project Value"
     )
     project_scope_requirements = models.TextField(blank=True, null=True, verbose_name="Project Scope / Requirements")
-    team_members = models.TextField(blank=True, null=True, verbose_name="Team Members")
     technicians = models.ManyToManyField(
         User,
         blank=True,

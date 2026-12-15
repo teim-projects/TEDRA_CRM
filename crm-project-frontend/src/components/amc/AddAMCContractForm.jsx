@@ -6,6 +6,10 @@ import { MapPin, ExternalLink } from "lucide-react";
 import { useUserRole } from "../../hooks/useAuth";
 import LocationPickerModal from "../common/LocationPickerModal";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
+import ProductPricingEditor, {
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "../common/ProductPricingEditor";
 
 export default function AddAMCContractForm({
   open,
@@ -80,6 +84,7 @@ export default function AddAMCContractForm({
   });
 
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [productItems, setProductItems] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customerSites, setCustomerSites] = useState([]);
   const [loadingSites, setLoadingSites] = useState(false);
@@ -216,6 +221,13 @@ export default function AddAMCContractForm({
           amcContract.support_coordinator || amcContract.support_coordinator_details?.id || "",
         scope_of_support: amcContract.scope_of_support || "",
       });
+      setProductItems(
+        normalizeProductItemsForForm(
+          amcContract.product_items,
+          amcContract.product,
+          products
+        )
+      );
     } else if (initialProject) {
       let prodName = Array.isArray(initialProject.product)
         ? initialProject.product[0] || ""
@@ -298,6 +310,13 @@ export default function AddAMCContractForm({
           "",
         scope_of_support: initialProject.project_scope_requirements || "",
       });
+      setProductItems(
+        normalizeProductItemsForForm(
+          initialProject.product_items,
+          initialProject.product,
+          products
+        )
+      );
     } else if (initialCustomer) {
       let firstProd = Array.isArray(initialCustomer.product_purchased)
         ? typeof initialCustomer.product_purchased[0] === "object"
@@ -340,6 +359,11 @@ export default function AddAMCContractForm({
           (!isAdmin && userInfo?.id ? userInfo.id : ""),
         scope_of_support: "",
       });
+      const custProds =
+        initialCustomer.product_purchased ||
+        initialCustomer.product_purchased_list ||
+        [];
+      setProductItems(normalizeProductItemsForForm([], custProds, products));
     } else {
       setFormData({
         contract_id: "Auto Generated",
@@ -357,6 +381,7 @@ export default function AddAMCContractForm({
         support_coordinator: !isAdmin && userInfo?.id ? userInfo.id : "",
         scope_of_support: "",
       });
+      setProductItems([]);
     }
   }, [open, amcContract, initialProject, initialCustomer, isAdmin, userInfo, products]);
 
@@ -432,14 +457,18 @@ export default function AddAMCContractForm({
       if (
         Array.isArray(chosenSite.products) &&
         chosenSite.products.length > 0 &&
-        !formData.product
+        productItems.length === 0
       ) {
-        const firstP = chosenSite.products[0];
-        const resolvedName =
-          typeof firstP === "object" && firstP !== null
-            ? firstP.name || firstP.product
-            : String(firstP);
-        setFormData((prev) => ({ ...prev, product: resolvedName }));
+        const normalizedSiteItems = normalizeProductItemsForForm(
+          [],
+          chosenSite.products,
+          products
+        );
+        setProductItems(normalizedSiteItems);
+        setFormData((prev) => ({
+          ...prev,
+          product: normalizedSiteItems.map((it) => it.name).join(", "),
+        }));
       }
     } else {
       setFormData((prev) => ({ ...prev, site: sId }));
@@ -459,17 +488,15 @@ export default function AddAMCContractForm({
     }));
   };
 
-  const productSelectOptions = useMemo(
-    () =>
-      products
-        .map((p) => ({
-          value: p.name || p.product_name || "",
-          id: p.id,
-          label: p.name || p.product_name || "",
-        }))
-        .filter((opt) => opt.value),
-    [products]
-  );
+  const handleProductItemsChange = (nextItems, nextTotal) => {
+    setProductItems(nextItems);
+    const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
+    setFormData((prev) => ({
+      ...prev,
+      product: names,
+      annual_value: nextTotal > 0 ? String(nextTotal) : prev.annual_value,
+    }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -479,8 +506,9 @@ export default function AddAMCContractForm({
       return;
     }
 
-    if (!formData.product) {
-      Swal.fire("Required", "Please specify a Product.", "warning");
+    const cleanItems = sanitizeProductItemsForPayload(productItems);
+    if (cleanItems.length === 0 && !formData.product) {
+      Swal.fire("Required", "Please specify at least one Product.", "warning");
       return;
     }
 
@@ -504,9 +532,10 @@ export default function AddAMCContractForm({
           : null;
 
       let finalProduct =
-        typeof formData.product === "object"
+        cleanItems.map((it) => it.name).join(", ") ||
+        (typeof formData.product === "object"
           ? formData.product?.name || formData.product?.value || ""
-          : String(formData.product || "");
+          : String(formData.product || ""));
       finalProduct = finalProduct.trim();
       if (/^\d+$/.test(finalProduct) && products.length > 0) {
         const found = products.find((p) => String(p.id) === finalProduct);
@@ -521,6 +550,7 @@ export default function AddAMCContractForm({
         site: formData.site ? parseInt(formData.site, 10) : null,
         project: initialProject?.id ? parseInt(initialProject.id, 10) : null,
         product: finalProduct,
+        product_items: cleanItems,
         amc_type: formData.amc_type,
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
@@ -748,52 +778,14 @@ export default function AddAMCContractForm({
                 </select>
               </div>
 
-              {/* Product */}
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-600">
-                  Product <span className="text-rose-500">*</span>
-                </label>
-                <CreatableSelect
-                  options={productSelectOptions}
-                  value={(() => {
-                    if (!formData.product) return null;
-                    const strVal = String(formData.product).trim();
-                    const match = productSelectOptions.find(
-                      (opt) =>
-                        opt.value === strVal ||
-                        String(opt.id) === strVal ||
-                        opt.label.toLowerCase() === strVal.toLowerCase()
-                    );
-                    if (match) return match;
-                    if (/^\d+$/.test(strVal) && products.length > 0) {
-                      const pr = products.find((p) => String(p.id) === strVal);
-                      if (pr)
-                        return {
-                          value: pr.name || pr.product_name,
-                          label: pr.name || pr.product_name,
-                        };
-                    }
-                    if (/^\d+$/.test(strVal) || strVal.toLowerCase() === "product") return null;
-                    return { value: formData.product, label: formData.product };
-                  })()}
-                  onChange={(opt) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      product: opt ? opt.value || opt.label : "",
-                    }))
-                  }
-                  placeholder="Select or enter product..."
-                  className="text-sm mt-0.5"
-                  styles={{
-                    control: (base, state) => ({
-                      ...base,
-                      minHeight: "38px",
-                      borderColor: state.isFocused ? "#3b82f6" : "#e2e8f0",
-                      borderRadius: "0.5rem",
-                      boxShadow: state.isFocused ? "0 0 0 1px #3b82f6" : "none",
-                      "&:hover": { borderColor: "#cbd5e1" },
-                    }),
-                  }}
+              {/* Products & Pricing */}
+              <div className="md:col-span-2">
+                <ProductPricingEditor
+                  catalogProducts={products}
+                  value={productItems}
+                  onChange={handleProductItemsChange}
+                  label="Products & Pricing"
+                  required
                 />
               </div>
 

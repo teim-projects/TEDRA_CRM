@@ -5,6 +5,10 @@ import Select from "react-select";
 import Swal from "sweetalert2";
 import LocationPickerModal from "../common/LocationPickerModal";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
+import ProductPricingEditor, {
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "../common/ProductPricingEditor";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
 
 export default function AddServiceForm({
@@ -14,15 +18,19 @@ export default function AddServiceForm({
   service = null,
   initialCustomer = null,
   initialProject = null,
+  initialContract = null,
+  initialAmc = null,
   baseApi,
   token,
 }) {
   const BASE_API = (baseApi || "http://127.0.0.1:8000").replace(/\/$/, "");
+  const effectiveInitialAmc = initialAmc || initialContract;
 
   const [formData, setFormData] = useState({
     customer: "",
     site: "",
     project: "",
+    amc_contract: "",
     equipment: "",
     serial_number: "",
     service_type: "breakdown",
@@ -50,6 +58,9 @@ export default function AddServiceForm({
   const [staffList, setStaffList] = useState([]);
   const [techniciansList, setTechniciansList] = useState([]);
   const [projectsList, setProjectsList] = useState([]);
+  const [amcsList, setAmcsList] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [productItems, setProductItems] = useState([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -67,8 +78,10 @@ export default function AddServiceForm({
       fetch(`${BASE_API}/lead/customer/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
       fetch(`${BASE_API}/auth/staff/all/`, { headers }).then((r) => (r.ok ? r.json() : [])),
       fetch(`${BASE_API}/lead/projects/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${BASE_API}/amc/contracts/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${BASE_API}/product/products/?limit=100`, { headers }).then((r) => (r.ok ? r.json() : [])),
     ])
-      .then(([custData, staffData, projData]) => {
+      .then(([custData, staffData, projData, amcData, prodData]) => {
         const custList = Array.isArray(custData.results)
           ? custData.results
           : Array.isArray(custData)
@@ -84,10 +97,22 @@ export default function AddServiceForm({
           : Array.isArray(projData)
           ? projData
           : [];
+        const amcArr = Array.isArray(amcData.results)
+          ? amcData.results
+          : Array.isArray(amcData)
+          ? amcData
+          : [];
+        const prodArr = Array.isArray(prodData.results)
+          ? prodData.results
+          : Array.isArray(prodData)
+          ? prodData
+          : [];
 
         setCustomers(custList);
         setStaffList(stList);
         setProjectsList(prList);
+        setAmcsList(amcArr);
+        setProducts(prodArr);
 
         // Filter technicians strictly by role "Technician"
         const techs = stList.filter((s) => {
@@ -109,6 +134,7 @@ export default function AddServiceForm({
         customer: service.customer || service.customer_details?.id || "",
         site: service.site || service.site_details?.id || "",
         project: service.project || service.project_details?.id || "",
+        amc_contract: service.amc_contract || service.amc_contract_details?.id || "",
         equipment: service.equipment || service.project_details?.project_name || service.project_details?.product || "",
         serial_number: service.serial_number || service.project_details?.project_code || "",
         service_type: service.service_type || "breakdown",
@@ -138,22 +164,53 @@ export default function AddServiceForm({
         resolution_notes: service.resolution_notes || "",
         customer_feedback: service.customer_feedback || "",
       });
-    } else if (initialCustomer) {
-      const addr = [
-        initialCustomer.address,
-        initialCustomer.city,
-        initialCustomer.state,
-        initialCustomer.pincode,
-      ]
-        .filter(Boolean)
-        .join(", ");
+      setProductItems(
+        normalizeProductItemsForForm(
+          service.product_items,
+          service.equipment ||
+            service.amc_contract_details?.product ||
+            service.project_details?.product ||
+            "",
+          products
+        )
+      );
+    } else if (initialCustomer || effectiveInitialAmc || initialProject) {
+      const custObj =
+        initialCustomer ||
+        effectiveInitialAmc?.customer_details ||
+        initialProject?.customer_details ||
+        null;
+      const addr =
+        effectiveInitialAmc?.site_address ||
+        [
+          custObj?.billing_address || custObj?.address,
+          custObj?.city,
+          custObj?.state,
+          custObj?.pin_code || custObj?.pincode,
+        ]
+          .filter(Boolean)
+          .join(", ");
 
       setFormData({
-        customer: initialCustomer.id || "",
-        site: "",
-        project: initialProject?.id || "",
-        equipment: initialProject?.project_name || initialProject?.product || "",
-        serial_number: initialProject?.project_code || "",
+        customer: custObj?.id || effectiveInitialAmc?.customer || initialProject?.customer || "",
+        site:
+          effectiveInitialAmc?.site ||
+          effectiveInitialAmc?.site_details?.id ||
+          initialProject?.site ||
+          initialProject?.site_details?.id ||
+          "",
+        project:
+          initialProject?.id ||
+          effectiveInitialAmc?.project ||
+          effectiveInitialAmc?.project_details?.id ||
+          "",
+        amc_contract: effectiveInitialAmc?.id || "",
+        equipment:
+          initialProject?.project_name ||
+          (Array.isArray(initialProject?.product) ? initialProject.product.join(", ") : initialProject?.product) ||
+          effectiveInitialAmc?.product ||
+          "",
+        serial_number: initialProject?.project_code || effectiveInitialAmc?.contract_id || "",
         service_type: "breakdown",
         service_date: new Date().toISOString().split("T")[0],
         completion_date: "",
@@ -162,19 +219,34 @@ export default function AddServiceForm({
         service_engineer: "",
         technicians: [],
         service_cost: "",
-        contact_person: initialCustomer.contact_person || initialCustomer.name || "",
-        contact_phone: initialCustomer.phone_number || initialCustomer.mobile_number || "",
+        contact_person: custObj?.contact_person || custObj?.name || "",
+        contact_phone:
+          custObj?.phone_number || custObj?.mobile_number || custObj?.contact_number || "",
         service_address: addr,
+        latitude: effectiveInitialAmc?.latitude || null,
+        longitude: effectiveInitialAmc?.longitude || null,
+        location_url: effectiveInitialAmc?.location_url || "",
         description: "",
         diagnosis: "",
         resolution_notes: "",
         customer_feedback: "",
       });
+      setProductItems(
+        normalizeProductItemsForForm(
+          initialProject?.product_items || effectiveInitialAmc?.product_items,
+          initialProject?.product ||
+            effectiveInitialAmc?.product ||
+            initialCustomer?.product_purchased ||
+            "",
+          products
+        )
+      );
     } else {
       setFormData({
         customer: "",
         site: "",
         project: "",
+        amc_contract: "",
         equipment: "",
         serial_number: "",
         service_type: "breakdown",
@@ -193,8 +265,9 @@ export default function AddServiceForm({
         resolution_notes: "",
         customer_feedback: "",
       });
+      setProductItems([]);
     }
-  }, [open, service, initialCustomer, initialProject]);
+  }, [open, service, initialCustomer, initialProject, effectiveInitialAmc]);
 
   // Fetch sites for the selected customer (also matching converted lead sites)
   useEffect(() => {
@@ -281,7 +354,7 @@ export default function AddServiceForm({
     });
   };
 
-  // Filter projects by selected customer
+  // Filter projects & AMCs by selected customer
   const filteredProjects = formData.customer
     ? projectsList.filter(
         (p) =>
@@ -289,6 +362,14 @@ export default function AddServiceForm({
           String(p.customer_details?.id) === String(formData.customer)
       )
     : projectsList;
+
+  const filteredAmcs = formData.customer
+    ? amcsList.filter(
+        (a) =>
+          String(a.customer) === String(formData.customer) ||
+          String(a.customer_details?.id) === String(formData.customer)
+      )
+    : amcsList;
 
   // Options formatted for searchable Select (matching AddLeadForm Executive format)
   const technicianSelectOptions = useMemo(() => {
@@ -302,6 +383,16 @@ export default function AddServiceForm({
       };
     });
   }, [techniciansList]);
+
+  const handleProductItemsChange = (nextItems, nextTotal) => {
+    setProductItems(nextItems);
+    const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
+    setFormData((prev) => ({
+      ...prev,
+      equipment: names || prev.equipment,
+      service_cost: nextTotal > 0 ? String(nextTotal) : prev.service_cost,
+    }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -354,12 +445,14 @@ export default function AddServiceForm({
 
     setSaving(true);
     try {
+      const cleanItems = sanitizeProductItemsForPayload(productItems);
+      const itemNames = cleanItems.map((it) => it.name).filter(Boolean).join(", ");
       const payload = {
         customer: Number(formData.customer),
         site: formData.site ? Number(formData.site) : null,
         project: formData.project ? Number(formData.project) : null,
         service_category: "single_service",
-        amc_contract: null,
+        amc_contract: formData.amc_contract ? Number(formData.amc_contract) : null,
         service_type: formData.service_type,
         service_date: formData.service_date,
         completion_date: formData.completion_date || null,
@@ -374,7 +467,8 @@ export default function AddServiceForm({
         latitude: formData.latitude || null,
         longitude: formData.longitude || null,
         location_url: formData.location_url || "",
-        equipment: formData.equipment || "",
+        equipment: formData.equipment || itemNames || "",
+        product_items: cleanItems,
         serial_number: formData.serial_number || "",
         description: formData.description,
         diagnosis: formData.diagnosis || "",
@@ -500,7 +594,14 @@ export default function AddServiceForm({
                     const value = opt ? opt.value : "";
                     const custObj = opt?.raw || customers.find((c) => String(c.id) === String(value));
                     setFormData((prev) => {
-                      const updated = { ...prev, customer: value, site: "" };
+                      const customerChanged = String(prev.customer || "") !== String(value || "");
+                      const updated = {
+                        ...prev,
+                        customer: value,
+                        site: customerChanged ? "" : prev.site,
+                        project: customerChanged ? "" : prev.project,
+                        amc_contract: customerChanged ? "" : prev.amc_contract,
+                      };
                       if (value && custObj) {
                         const addr = [
                           custObj.billing_address || custObj.address,
@@ -610,9 +711,104 @@ export default function AddServiceForm({
                       }
                       return updated;
                     });
+                    if (value && projObj && productItems.length === 0) {
+                      const nextProds = normalizeProductItemsForForm(
+                        projObj.product_items,
+                        projObj.product,
+                        products
+                      );
+                      if (nextProds.length > 0) setProductItems(nextProds);
+                    }
                   }}
                   placeholder="Select Project / Standalone"
                   isClearable
+                />
+              </div>
+
+              {/* Linked AMC Contract */}
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Linked AMC Contract
+                </label>
+                <AsyncSearchSelect
+                  name="amc_contract"
+                  endpoint={`${BASE_API}/amc/contracts/`}
+                  queryParams={formData.customer ? { customer: formData.customer } : {}}
+                  token={token}
+                  value={formData.amc_contract}
+                  initialOptions={filteredAmcs}
+                  mapOption={(a) => ({
+                    value: a.id,
+                    label: `${a.contract_id || `AMC-${a.id}`} — ${
+                      a.site_details?.name || a.customer_details?.name || a.product || "AMC"
+                    }${a.status_display ? ` (${a.status_display})` : ""}`,
+                    raw: a,
+                  })}
+                  selectedOptionFallback={
+                    effectiveInitialAmc && String(effectiveInitialAmc.id) === String(formData.amc_contract)
+                      ? {
+                          value: effectiveInitialAmc.id,
+                          label: `${effectiveInitialAmc.contract_id || `AMC-${effectiveInitialAmc.id}`} — ${
+                            effectiveInitialAmc.site_details?.name || effectiveInitialAmc.product || "AMC"
+                          }`,
+                          raw: effectiveInitialAmc,
+                        }
+                      : service?.amc_contract_details &&
+                        String(service.amc_contract_details.id) === String(formData.amc_contract)
+                      ? {
+                          value: service.amc_contract_details.id,
+                          label: `${service.amc_contract_details.contract_id || `AMC-${service.amc_contract_details.id}`} — ${
+                            service.amc_contract_details.site_details?.name ||
+                            service.amc_contract_details.product ||
+                            "AMC"
+                          }`,
+                          raw: service.amc_contract_details,
+                        }
+                      : null
+                  }
+                  onChange={(opt) => {
+                    const value = opt ? opt.value : "";
+                    const amcObj =
+                      opt?.raw || amcsList.find((a) => String(a.id) === String(value));
+                    setFormData((prev) => {
+                      const updated = { ...prev, amc_contract: value };
+                      if (value && amcObj) {
+                        if (!prev.site && (amcObj.site || amcObj.site_details?.id)) {
+                          updated.site = amcObj.site || amcObj.site_details?.id;
+                        }
+                        if (!prev.project && (amcObj.project || amcObj.project_details?.id)) {
+                          updated.project = amcObj.project || amcObj.project_details?.id;
+                        }
+                        if (!prev.equipment && amcObj.product) {
+                          updated.equipment = amcObj.product;
+                        }
+                        if (!prev.service_address && amcObj.site_address) {
+                          updated.service_address = amcObj.site_address;
+                        }
+                      }
+                      return updated;
+                    });
+                    if (value && amcObj && productItems.length === 0) {
+                      const nextProds = normalizeProductItemsForForm(
+                        amcObj.product_items,
+                        amcObj.product,
+                        products
+                      );
+                      if (nextProds.length > 0) setProductItems(nextProds);
+                    }
+                  }}
+                  placeholder="Select AMC Contract (Optional)"
+                  isClearable
+                />
+              </div>
+
+              {/* Products & Pricing */}
+              <div className="md:col-span-2">
+                <ProductPricingEditor
+                  catalogProducts={products}
+                  value={productItems}
+                  onChange={handleProductItemsChange}
+                  label="Products & Pricing"
                 />
               </div>
 
@@ -624,7 +820,7 @@ export default function AddServiceForm({
                 <input
                   type="text"
                   name="equipment"
-                  placeholder="e.g. Industrial RO System · DSA-RO-1000"
+                  placeholder="e.g. Hydraulic Stack Parking System"
                   value={formData.equipment}
                   onChange={handleChange}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px]"

@@ -4,6 +4,10 @@ import Select from "react-select";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import { MdClose } from "react-icons/md";
 import { useUserRole } from "../../hooks/useAuth";
+import ProductPricingEditor, {
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "../common/ProductPricingEditor";
 
 export default function AddProjectForm({
   open,
@@ -57,16 +61,17 @@ export default function AddProjectForm({
     expected_to_go_live: "",
     amc_start_date: "",
     amc_end_date: "",
+    dlp_start_date: "",
+    dlp_end_date: "",
+    dlp_duration_months: "",
     project_stage: "order_confirmed",
     priority: "medium",
     project_executive: "",
-    no_of_user: "",
     project_value: "",
     project_scope_requirements: "",
-    team_members: "",
   });
 
-  const [selectedProduct, setSelectedProduct] = useState("");
+  const [productItems, setProductItems] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customerSites, setCustomerSites] = useState([]);
   const [loadingSites, setLoadingSites] = useState(false);
@@ -143,28 +148,19 @@ export default function AddProjectForm({
         expected_to_go_live: project.expected_to_go_live || "",
         amc_start_date: project.amc_start_date || "",
         amc_end_date: project.amc_end_date || "",
+        dlp_start_date: project.dlp_start_date || "",
+        dlp_end_date: project.dlp_end_date || "",
+        dlp_duration_months: project.dlp_duration_months ? String(project.dlp_duration_months) : "",
         project_stage: project.project_stage || "order_confirmed",
         priority: project.priority || "medium",
         project_executive: project.project_executive || "",
-        no_of_user: project.no_of_user || "",
         project_value: project.project_value ? String(project.project_value) : "",
         project_scope_requirements: project.project_scope_requirements || "",
-        team_members: project.team_members || "",
       });
 
-      let firstProd = "";
-      if (Array.isArray(project.product) && project.product.length > 0) {
-        const item = project.product[0];
-        firstProd = typeof item === "object" && item !== null ? (item.product || item.name || "") : String(item);
-      } else if (typeof project.product === "string" && project.product.trim()) {
-        try {
-          const parsed = JSON.parse(project.product);
-          firstProd = Array.isArray(parsed) ? String(parsed[0] || "") : project.product;
-        } catch {
-          firstProd = project.product;
-        }
-      }
-      setSelectedProduct(firstProd);
+      setProductItems(
+        normalizeProductItemsForForm(project.product_items, project.product, products)
+      );
     } else if (initialSite) {
       const parentCust = initialSite.customer || initialCustomer?.id || "";
       setFormData({
@@ -172,18 +168,21 @@ export default function AddProjectForm({
         site: String(initialSite.id),
         start_date: "",
         expected_to_go_live: "",
-        amc_start_date: initialSite.amc_start_date || "",
-        amc_end_date: initialSite.amc_end_date || "",
+        amc_start_date: "",
+        amc_end_date: "",
+        dlp_start_date: "",
+        dlp_end_date: "",
+        dlp_duration_months: "",
         project_stage: "order_confirmed",
         priority: "medium",
         project_executive: initialCustomer?.sales_executive || initialCustomer?.sales_executive_details?.id || (!isAdmin && userInfo?.id ? userInfo.id : ""),
-        no_of_user: "",
         project_value: initialSite.amount ? String(initialSite.amount) : "",
         project_scope_requirements: `Deployment & installation for site: ${initialSite.name}. Address: ${[initialSite.address, initialSite.city, initialSite.state, initialSite.pincode].filter(Boolean).join(", ")}`,
-        team_members: "",
       });
       if (Array.isArray(initialSite.products) && initialSite.products.length > 0) {
-        setSelectedProduct(initialSite.products[0]);
+        setProductItems(normalizeProductItemsForForm([], initialSite.products, products));
+      } else {
+        setProductItems([]);
       }
     } else if (initialCustomer) {
       setFormData({
@@ -191,25 +190,19 @@ export default function AddProjectForm({
         site: "",
         start_date: "",
         expected_to_go_live: "",
-        amc_start_date: initialCustomer.amc_start_date || "",
-        amc_end_date: initialCustomer.amc_end_date || "",
+        amc_start_date: "",
+        amc_end_date: "",
+        dlp_start_date: "",
+        dlp_end_date: "",
+        dlp_duration_months: "",
         project_stage: "order_confirmed",
         priority: "medium",
         project_executive: initialCustomer.sales_executive || initialCustomer.sales_executive_details?.id || (!isAdmin && userInfo?.id ? userInfo.id : ""),
-        no_of_user: "",
         project_value: initialCustomer.project_value !== undefined && initialCustomer.project_value !== null ? String(initialCustomer.project_value) : "",
         project_scope_requirements: initialCustomer.remarks || initialCustomer.requirement_details || "",
-        team_members: "",
       });
       const custProds = initialCustomer.product_purchased || initialCustomer.product_purchased_list || [];
-      const firstItem = Array.isArray(custProds) ? custProds[0] : custProds;
-      let firstProd = typeof firstItem === "object" && firstItem !== null ? (firstItem.product || firstItem.name || "") : String(firstItem || "");
-      firstProd = firstProd.trim();
-      if (/^\d+$/.test(firstProd) && products.length > 0) {
-        const matchP = products.find(p => String(p.id) === firstProd);
-        if (matchP) firstProd = matchP.name;
-      }
-      setSelectedProduct(firstProd);
+      setProductItems(normalizeProductItemsForForm([], custProds, products));
     } else {
       setFormData({
         customer: "",
@@ -218,15 +211,16 @@ export default function AddProjectForm({
         expected_to_go_live: "",
         amc_start_date: "",
         amc_end_date: "",
+        dlp_start_date: "",
+        dlp_end_date: "",
+        dlp_duration_months: "",
         project_stage: "order_confirmed",
         priority: "medium",
         project_executive: !isAdmin && userInfo?.id ? userInfo.id : "",
-        no_of_user: "",
         project_value: "",
         project_scope_requirements: "",
-        team_members: "",
       });
-      setSelectedProduct("");
+      setProductItems([]);
     }
   }, [open, project, initialSite, initialCustomer, isAdmin, userInfo]);
 
@@ -253,11 +247,9 @@ export default function AddProjectForm({
           project_value: prev.project_value || (foundCustomer.project_value ? String(foundCustomer.project_value) : ""),
           project_scope_requirements: prev.project_scope_requirements || foundCustomer.remarks || foundCustomer.requirement_details || "",
         }));
-        if (!selectedProduct && (foundCustomer.product_purchased || foundCustomer.product_purchased_list)) {
+        if (productItems.length === 0 && (foundCustomer.product_purchased || foundCustomer.product_purchased_list)) {
           const prods = foundCustomer.product_purchased || foundCustomer.product_purchased_list;
-          const firstItem = Array.isArray(prods) ? prods[0] : prods;
-          const firstProd = typeof firstItem === "object" && firstItem !== null ? (firstItem.product || firstItem.name || "") : String(firstItem || "");
-          setSelectedProduct(firstProd);
+          setProductItems(normalizeProductItemsForForm([], prods, products));
         }
         return;
       }
@@ -266,28 +258,13 @@ export default function AddProjectForm({
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const productSelectOptions = useMemo(
-    () =>
-      products.map((p) => ({
-        value: p.name || p.product_name || String(p.id),
-        label: `${p.name || p.product_name || "Product"} ${p.product_code ? `(${p.product_code})` : ""}`,
-        productObj: p,
-      })),
-    [products]
-  );
-
-  const selectedProductSelectOption = useMemo(() => {
-    if (!selectedProduct) return null;
-
-    return productSelectOptions.find((opt) => {
-      const p = opt.productObj;
-      if (p?.id !== undefined && String(p.id) === String(selectedProduct)) return true;
-      if (String(opt.value) === String(selectedProduct)) return true;
-      if (p?.name && String(p.name).trim().toLowerCase() === String(selectedProduct).trim().toLowerCase()) return true;
-      if (p?.product_name && String(p.product_name).trim().toLowerCase() === String(selectedProduct).trim().toLowerCase()) return true;
-      return false;
-    }) || { value: selectedProduct, label: selectedProduct };
-  }, [selectedProduct, productSelectOptions]);
+  const handleProductItemsChange = (nextItems, nextTotal) => {
+    setProductItems(nextItems);
+    setFormData((prev) => ({
+      ...prev,
+      project_value: nextTotal > 0 ? String(nextTotal) : prev.project_value,
+    }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -300,19 +277,26 @@ export default function AddProjectForm({
     setLoading(true);
 
     try {
-      const finalProd = selectedProductSelectOption?.productObj?.name || (selectedProduct && !/^\d+$/.test(String(selectedProduct).trim()) ? selectedProduct : (selectedProductSelectOption?.label || selectedProduct));
+      const cleanItems = sanitizeProductItemsForPayload(productItems);
+      const productNames = cleanItems.map((it) => it.name);
+      const dlpStarts = cleanItems.map((it) => it.dlp_start_date).filter(Boolean).sort();
+      const dlpEnds = cleanItems.map((it) => it.dlp_end_date).filter(Boolean).sort();
+      const dlpDurations = [...new Set(cleanItems.map((it) => it.dlp_duration_months).filter(Boolean))];
       const payload = {
         ...formData,
         customer: parseInt(formData.customer, 10),
         site: formData.site ? parseInt(formData.site, 10) : null,
         project_executive: formData.project_executive ? parseInt(formData.project_executive, 10) : null,
-        product: finalProd ? [finalProd] : [],
-        team_members: formData.team_members || "",
+        product: productNames,
+        product_items: cleanItems,
         project_value: formData.project_value ? parseFloat(formData.project_value) : 0.0,
         start_date: formData.start_date || null,
         expected_to_go_live: formData.expected_to_go_live || null,
         amc_start_date: formData.amc_start_date || null,
         amc_end_date: formData.amc_end_date || null,
+        dlp_start_date: dlpStarts.length > 0 ? dlpStarts[0] : null,
+        dlp_end_date: dlpEnds.length > 0 ? dlpEnds[dlpEnds.length - 1] : null,
+        dlp_duration_months: dlpDurations.length === 1 ? dlpDurations[0] : null,
       };
 
       const isEdit = !!project?.id;
@@ -435,17 +419,12 @@ export default function AddProjectForm({
                         "",
                     }));
                     if (
-                      !selectedProduct &&
+                      productItems.length === 0 &&
                       (foundCustomer.product_purchased || foundCustomer.product_purchased_list)
                     ) {
                       const prods =
                         foundCustomer.product_purchased || foundCustomer.product_purchased_list;
-                      const firstItem = Array.isArray(prods) ? prods[0] : prods;
-                      const firstProd =
-                        typeof firstItem === "object" && firstItem !== null
-                          ? firstItem.product || firstItem.name || ""
-                          : String(firstItem || "");
-                      setSelectedProduct(firstProd);
+                      setProductItems(normalizeProductItemsForForm([], prods, products));
                     }
                   } else {
                     setFormData((prev) => ({ ...prev, customer: val, site: "" }));
@@ -481,14 +460,10 @@ export default function AddProjectForm({
                       ...prev,
                       site: sId,
                       project_value: chosenSite.amount ? String(chosenSite.amount) : prev.project_value,
-                      amc_start_date: chosenSite.amc_start_date || prev.amc_start_date,
-                      amc_end_date: chosenSite.amc_end_date || prev.amc_end_date,
                       project_scope_requirements: prev.project_scope_requirements || `Deployment & installation for site: ${chosenSite.name}. Address: ${fullSiteAddress}`,
                     }));
-                    if (Array.isArray(chosenSite.products) && chosenSite.products.length > 0) {
-                      const firstP = chosenSite.products[0];
-                      const resolvedName = typeof firstP === "object" && firstP !== null ? (firstP.name || firstP.product) : String(firstP);
-                      setSelectedProduct(resolvedName);
+                    if (Array.isArray(chosenSite.products) && chosenSite.products.length > 0 && productItems.length === 0) {
+                      setProductItems(normalizeProductItemsForForm([], chosenSite.products, products));
                     }
                   } else {
                     setFormData((prev) => ({ ...prev, site: sId }));
@@ -575,50 +550,14 @@ export default function AddProjectForm({
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-600">
-                Product
-              </label>
-              <Select
-                isClearable
-                options={productSelectOptions}
-                value={selectedProductSelectOption}
-                onChange={(opt) =>
-                  setSelectedProduct(opt ? opt.value : "")
-                }
-                placeholder="Select Product..."
-                className="text-sm"
-              />
-            </div>
-          </div>
-
-          {/* Row 3: Team Members & Users */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-600">
-                Team Members
-              </label>
-              <input
-                type="text"
-                name="team_members"
-                value={formData.team_members}
-                onChange={handleChange}
-                placeholder="e.g. Rahul, Priya, Alex"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white h-[38px]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-slate-600">
-                No. of Users
-              </label>
-              <input
-                type="text"
-                name="no_of_user"
-                value={formData.no_of_user}
-                onChange={handleChange}
-                placeholder="e.g. 10 users"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            <div className="md:col-span-2">
+              <ProductPricingEditor
+                catalogProducts={products}
+                value={productItems}
+                onChange={handleProductItemsChange}
+                label="Products & Pricing"
+                showDlp={true}
+                defaultDlpStartDate={formData.expected_to_go_live || formData.start_date || ""}
               />
             </div>
           </div>

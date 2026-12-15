@@ -156,7 +156,17 @@ class CustomerDashboardView(APIView):
         projects = list(
             Project.objects.filter(customer=customer)
             .select_related("site", "project_executive")
-            .prefetch_related("technicians", "amc_contracts")
+            .prefetch_related(
+                "technicians",
+                "amc_contracts",
+                "amc_services__site",
+                "amc_services__amc_contract",
+                "amc_services__project",
+                "amc_services__service_engineer",
+                "amc_services__technicians",
+                "amc_services__attachments",
+                "amc_services__technician_activities__technician",
+            )
             .order_by("-created_at")
         )
         amcs = list(
@@ -173,6 +183,13 @@ class CustomerDashboardView(APIView):
                 "visits__technician_activities",
                 "visits__technician_activities__technician",
                 "project__technicians",
+                "services__site",
+                "services__project",
+                "services__amc_contract",
+                "services__service_engineer",
+                "services__technicians",
+                "services__attachments",
+                "services__technician_activities__technician",
             )
             .order_by("-created_at")
         )
@@ -282,7 +299,17 @@ class CustomerProjectReadOnlyViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             Project.objects.filter(customer=self.request.user.customer)
             .select_related("site", "project_executive")
-            .prefetch_related("technicians", "amc_contracts")
+            .prefetch_related(
+                "technicians",
+                "amc_contracts",
+                "amc_services__site",
+                "amc_services__amc_contract",
+                "amc_services__project",
+                "amc_services__service_engineer",
+                "amc_services__technicians",
+                "amc_services__attachments",
+                "amc_services__technician_activities__technician",
+            )
             .order_by("-created_at")
         )
 
@@ -306,6 +333,13 @@ class CustomerAMCReadOnlyViewSet(viewsets.ReadOnlyModelViewSet):
                 "visits__attachments",
                 "visits__technician_activities",
                 "project__technicians",
+                "services__site",
+                "services__project",
+                "services__amc_contract",
+                "services__service_engineer",
+                "services__technicians",
+                "services__attachments",
+                "services__technician_activities__technician",
             )
             .order_by("-created_at")
         )

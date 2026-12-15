@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
 import { getCurrentCoordinates } from "../../utils/navigation";
+import { isAmcVisitRecord } from "../../utils/serviceDateUtils";
 
 export default function StartVisitModal({
   service,
@@ -76,9 +77,8 @@ export default function StartVisitModal({
       }));
 
       const formData = new FormData();
-      const workType =
-        service.work_type ||
-        (service.visit_number || service.contract_id ? "amc_visit" : "single_service");
+      const isVisit = isAmcVisitRecord(service);
+      const workType = isVisit ? "amc_visit" : "single_service";
 
       formData.append("work_type", workType);
       formData.append(

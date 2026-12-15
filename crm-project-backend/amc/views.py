@@ -21,6 +21,7 @@ from .serializers import (
 )
 from technician.models import TechnicianActivity
 from technician.serializers import TechnicianActivitySerializer
+from technician.approval_utils import prune_unassigned_approvals
 
 
 class AMCContractViewSet(viewsets.ModelViewSet):
@@ -226,8 +227,8 @@ class AMCServiceViewSet(viewsets.ModelViewSet):
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, OrderingFilter]
-    filterset_fields = ['customer', 'project', 'site', 'service_type', 'status', 'priority', 'service_engineer']
-    search_fields = ['service_number', 'customer__name', 'customer__customer_code', 'site__name', 'site__site_shortcut', 'equipment', 'serial_number', 'description', 'resolution_notes']
+    filterset_fields = ['customer', 'project', 'site', 'amc_contract', 'service_type', 'status', 'priority', 'service_engineer']
+    search_fields = ['service_number', 'customer__name', 'customer__customer_code', 'site__name', 'site__site_shortcut', 'project__project_code', 'amc_contract__contract_id', 'equipment', 'serial_number', 'description', 'resolution_notes']
     ordering_fields = ['service_date', 'created_at', 'status', 'priority', 'service_cost']
 
     def get_queryset(self):
@@ -249,7 +250,15 @@ class AMCServiceViewSet(viewsets.ModelViewSet):
                 'project__created_by__role',
                 'site',
                 'amc_contract',
+                'amc_contract__customer',
+                'amc_contract__customer__sales_executive',
+                'amc_contract__customer__sales_executive__role',
+                'amc_contract__project',
                 'amc_contract__site',
+                'amc_contract__support_coordinator',
+                'amc_contract__support_coordinator__role',
+                'amc_contract__created_by',
+                'amc_contract__created_by__role',
                 'service_engineer',
                 'service_engineer__role',
                 'created_by',
@@ -271,8 +280,12 @@ class AMCServiceViewSet(viewsets.ModelViewSet):
                 'project__technicians',
                 'project__technicians__role',
                 'project__amc_contracts',
+                'amc_contract__cycles',
+                'amc_contract__cycles__visits',
                 'technicians',
                 'technicians__role',
+                'technician_approvals',
+                'technician_approvals__technician',
                 'technician_activities',
                 'technician_activities__technician',
                 'technician_activities__technician__role',
@@ -331,6 +344,7 @@ class AMCServiceViewSet(viewsets.ModelViewSet):
         service = self.get_object()
         technician_ids = request.data.get('technician_ids') or request.data.get('technicians', [])
         service.technicians.set(technician_ids)
+        prune_unassigned_approvals(service, 'service')
         serializer = self.get_serializer(service)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -487,8 +501,12 @@ class AMCVisitViewSet(viewsets.ModelViewSet):
                 'project__technicians',
                 'project__technicians__role',
                 'project__amc_contracts',
+                'amc_contract__cycles',
+                'amc_contract__cycles__visits',
                 'technicians',
                 'technicians__role',
+                'technician_approvals',
+                'technician_approvals__technician',
                 'technician_activities',
                 'technician_activities__technician',
                 'technician_activities__technician__role',
@@ -548,6 +566,7 @@ class AMCVisitViewSet(viewsets.ModelViewSet):
         visit = self.get_object()
         technician_ids = request.data.get('technician_ids') or request.data.get('technicians', [])
         visit.technicians.set(technician_ids)
+        prune_unassigned_approvals(visit, 'visit')
         serializer = self.get_serializer(visit)
         return Response(serializer.data, status=status.HTTP_200_OK)
 

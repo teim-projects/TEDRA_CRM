@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
-import { MapPin, Navigation, ExternalLink } from "lucide-react";
+import { MapPin, Navigation, ExternalLink, Wrench } from "lucide-react";
 import { navigateToLocation, getGoogleMapsPinUrl } from "../../utils/navigation";
 import {
   MdClose,
@@ -25,6 +25,7 @@ import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
 import EditVisitModal from "./EditVisitModal";
 import CycleVisitsModal from "./CycleVisitsModal";
+import ProductsPricingCard from "../common/ProductsPricingCard";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
 
 export default function AMCDetailView({
@@ -34,6 +35,7 @@ export default function AMCDetailView({
   onEdit,
   onDelete,
   contractServices = [],
+  linkedServices = [],
   loadingServices = false,
   onRefreshServices,
   onAddService,
@@ -44,6 +46,7 @@ export default function AMCDetailView({
   baseApi,
   canEdit = true,
   canDelete = true,
+  onAmcUpdated,
 }) {
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [editingVisitModalOpen, setEditingVisitModalOpen] = useState(false);
@@ -55,6 +58,54 @@ export default function AMCDetailView({
   // Cycle visits modal & filter state
   const [viewingCycleVisits, setViewingCycleVisits] = useState(null);
   const [selectedCycleId, setSelectedCycleId] = useState("all");
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [savedProductItems, setSavedProductItems] = useState(null);
+
+  const AMC_BASE_API = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+  useEffect(() => {
+    setSavedProductItems(null);
+  }, [amc?.id, amc?.product_items]);
+
+  useEffect(() => {
+    if (!AMC_BASE_API || !token) return;
+    fetch(`${AMC_BASE_API}/product/products/?limit=100`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) =>
+        setCatalogProducts(Array.isArray(d?.results) ? d.results : Array.isArray(d) ? d : [])
+      )
+      .catch(() => {});
+  }, [AMC_BASE_API, token]);
+
+  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+    const payload = {
+      product_items: cleanItems,
+      product: cleanItems.map((it) => it.name).join(", "),
+      ...(totalAmount > 0 ? { annual_value: totalAmount } : {}),
+    };
+    const res = await fetch(`${AMC_BASE_API}/amc/contracts/${amc.id}/`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Failed to update contract products & pricing.");
+    }
+    const updated = await res.json();
+    setSavedProductItems(updated.product_items || cleanItems);
+    if (typeof onAmcUpdated === "function") {
+      onAmcUpdated(updated);
+    }
+    if (typeof onRefreshServices === "function") {
+      await onRefreshServices();
+    }
+  };
 
   const navigate = useNavigate();
 
@@ -707,8 +758,9 @@ export default function AMCDetailView({
         {/* MAIN TWO-COLUMN WORKSPACE (Matching FollowupHistoryView & ProjectDetailView) */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
-          {/* LEFT 2 COLUMNS: Maintenance Visit History */}
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
+          {/* LEFT 2 COLUMNS: Maintenance Visit History + Linked & Urgent Services */}
+          <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
 
             {/* Header with Title, Cycle Selector, and Scroll Info */}
             <div className="space-y-2 pb-1 border-b border-slate-100">
@@ -873,8 +925,8 @@ export default function AMCDetailView({
                               )}
                             </div>
 
-                            <p className="text-[10px] text-slate-400 font-normal mt-0.5">
-                              {formatDate(slot.date)} ·{" "}
+                              <p className="text-[10px] text-slate-400 font-normal mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span>{formatDate(slot.date)} ·</span>
                               {techNames ? (
                                 <span>
                                   Technician: <strong className="text-slate-700 font-semibold">{techNames}</strong>
@@ -882,6 +934,30 @@ export default function AMCDetailView({
                               ) : (
                                 <span className="text-amber-600 font-medium italic">
                                   No technician allocated yet
+                                </span>
+                              )}
+                              {srv && srv.approval_summary?.assigned_count > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                                    srv.approval_summary.all_approved
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : srv.approval_summary.any_approved
+                                      ? "bg-sky-50 text-sky-700 border-sky-200"
+                                      : "bg-amber-50 text-amber-700 border-amber-200"
+                                  }`}
+                                  title={
+                                    Array.isArray(srv.technician_approvals)
+                                      ? srv.technician_approvals
+                                          .map((a) => `${a.technician_name}: ${a.approved ? "Approved" : "Pending"}`)
+                                          .join(" | ")
+                                      : ""
+                                  }
+                                >
+                                  {srv.approval_summary.all_approved
+                                    ? "✓ Tech Approved"
+                                    : srv.approval_summary.any_approved
+                                    ? `${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`
+                                    : "⏳ Pending Tech Approval"}
                                 </span>
                               )}
                             </p>
@@ -1004,6 +1080,214 @@ export default function AMCDetailView({
             )}
           </div>
 
+          {/* LINKED & URGENT SERVICES AGAINST THIS AMC */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100/80 shrink-0">
+                  <Wrench size={16} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight">
+                      Linked & Urgent Services ({linkedServices.length})
+                    </h2>
+                    {linkedServices.some((s) => s.priority === "critical" || s.priority === "high" || s.service_type === "breakdown") && (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        Urgent / Breakdown Logged
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    On-demand repairs, emergency calls, or pre-schedule services executed against this AMC
+                  </p>
+                </div>
+              </div>
+
+              {onAddService && canEdit && (
+                <button
+                  type="button"
+                  onClick={onAddService}
+                  className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+                >
+                  <MdAdd size={14} />
+                  <span>Add Service</span>
+                </button>
+              )}
+            </div>
+
+            {loadingServices ? (
+              <div className="py-6 text-center text-slate-400 text-xs">
+                <span className="inline-block w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mr-2"></span>
+                Loading linked services...
+              </div>
+            ) : linkedServices.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center space-y-2">
+                <p className="text-xs text-slate-500 font-medium">
+                  No urgent, emergency, or standalone services linked to this AMC contract yet.
+                </p>
+                {onAddService && canEdit && (
+                  <button
+                    type="button"
+                    onClick={onAddService}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <MdAdd size={13} />
+                    <span>Log Service Against AMC</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {linkedServices.map((srv) => {
+                  const isSrvCompleted = srv.status === "completed";
+                  const isSrvInProgress = srv.status === "in_progress";
+                  const isUrgent = srv.priority === "critical" || srv.priority === "high" || srv.service_type === "breakdown";
+                  const techs =
+                    Array.isArray(srv.technicians_details) && srv.technicians_details.length > 0
+                      ? srv.technicians_details
+                      : [];
+                  const techNames = techs
+                    .map((t) => `${t.first_name || ""} ${t.last_name || ""}`.trim() || t.username || t.email)
+                    .filter(Boolean)
+                    .join(", ");
+
+                  return (
+                    <div
+                      key={srv.id}
+                      className={`rounded-xl border p-3.5 sm:p-4 shadow-2xs transition-all ${
+                        isUrgent && !isSrvCompleted
+                          ? "bg-rose-50/20 border-rose-200/80 hover:border-rose-300"
+                          : "bg-white border-slate-200 hover:border-sky-300"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
+                              {srv.service_number || `SRV-${srv.id}`}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900">
+                              {srv.service_type_display || srv.service_type?.replace(/_/g, " ") || "Service"}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                srv.priority === "critical"
+                                  ? "bg-rose-100 text-rose-700 border border-rose-200"
+                                  : srv.priority === "high"
+                                    ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                    : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {srv.priority_display || srv.priority}
+                            </span>
+                            {srv.project_details?.project_code && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Project: {srv.project_details.project_code}
+                              </span>
+                            )}
+                            {srv.approval_summary?.assigned_count > 0 && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  srv.approval_summary.all_approved
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : srv.approval_summary.any_approved
+                                    ? "bg-sky-50 text-sky-700 border-sky-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                }`}
+                              >
+                                {srv.approval_summary.all_approved
+                                  ? "✓ Tech Approved"
+                                  : srv.approval_summary.any_approved
+                                  ? `${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`
+                                  : "⏳ Pending Tech Approval"}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-[10px] text-slate-500">
+                            Date: <strong className="text-slate-700">{formatDate(srv.service_date)}</strong>
+                            {srv.completion_date && (
+                              <> · Completed: <strong className="text-emerald-700">{formatDate(srv.completion_date)}</strong></>
+                            )}
+                            {" · "}
+                            {techNames ? (
+                              <span>
+                                Technician: <strong className="text-slate-700">{techNames}</strong>
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 italic">No technician allocated</span>
+                            )}
+                            {parseFloat(srv.service_cost || 0) > 0 && (
+                              <> · Cost: <strong className="text-slate-800">₹{parseFloat(srv.service_cost).toLocaleString("en-IN")}</strong></>
+                            )}
+                          </p>
+
+                          {(srv.description || srv.resolution_notes) && (
+                            <p className="text-[11px] text-slate-600 truncate max-w-xl" title={srv.resolution_notes || srv.description}>
+                              {srv.resolution_notes ? `Work Done: ${srv.resolution_notes}` : srv.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-medium capitalize ${
+                              isSrvCompleted
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                                : isSrvInProgress
+                                  ? "bg-amber-50 text-amber-700 border border-amber-100"
+                                  : "bg-sky-50 text-sky-700 border border-sky-100"
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isSrvCompleted ? "bg-emerald-500" : isSrvInProgress ? "bg-amber-500" : "bg-sky-500"
+                              }`}
+                            />
+                            {srv.status_display || srv.status?.replace(/_/g, " ") || "Scheduled"}
+                          </span>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => navigate("/amc-services", { state: { viewingService: srv } })}
+                              className="p-1 bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 rounded transition-colors cursor-pointer"
+                              title="View Full Service Details"
+                            >
+                              <MdOutlineRemoveRedEye size={14} />
+                            </button>
+                            {onAllocateService && (
+                              <button
+                                type="button"
+                                onClick={() => onAllocateService(srv)}
+                                className="p-1 bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-700 rounded transition-colors cursor-pointer"
+                                title="Allocate Technicians"
+                              >
+                                <MdEngineering size={14} />
+                              </button>
+                            )}
+                            {onEditService && canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => onEditService(srv)}
+                                className="p-1 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded transition-colors cursor-pointer"
+                                title="Edit Service"
+                              >
+                                <MdEdit size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          </div>
+
           {/* RIGHT 1 COLUMN: Coverage & Site Info */}
           <div className="space-y-4">
 
@@ -1088,6 +1372,16 @@ export default function AMCDetailView({
                 </div>
               </div>
             )}
+
+            <ProductsPricingCard
+              title="Products & Pricing"
+              productItems={savedProductItems ?? safeAmc?.product_items ?? []}
+              fallbackNames={safeAmc?.product}
+              catalogProducts={catalogProducts}
+              canEdit={canEdit}
+              onSave={handleSaveProductPricing}
+              valueLabel="Contract Products Total"
+            />
 
             {/* CARD 1: Coverage */}
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-4 sm:p-5 space-y-3">

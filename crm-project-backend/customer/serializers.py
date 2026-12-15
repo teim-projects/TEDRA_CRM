@@ -117,6 +117,7 @@ class CustomerProjectReadOnlySerializer(serializers.ModelSerializer):
     has_amc = serializers.SerializerMethodField()
     amc_contract_number = serializers.SerializerMethodField()
     amc_contract_id = serializers.SerializerMethodField()
+    linked_services = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -126,6 +127,7 @@ class CustomerProjectReadOnlySerializer(serializers.ModelSerializer):
             "site",
             "site_details",
             "product",
+            "product_items",
             "project_stage",
             "project_stage_display",
             "priority",
@@ -134,15 +136,17 @@ class CustomerProjectReadOnlySerializer(serializers.ModelSerializer):
             "expected_to_go_live",
             "amc_start_date",
             "amc_end_date",
-            "no_of_user",
+            "dlp_start_date",
+            "dlp_end_date",
+            "dlp_duration_months",
             "project_value",
             "project_scope_requirements",
-            "team_members",
             "project_executive_details",
             "technicians_details",
             "has_amc",
             "amc_contract_number",
             "amc_contract_id",
+            "linked_services",
             "created_at",
             "updated_at",
         ]
@@ -151,9 +155,7 @@ class CustomerProjectReadOnlySerializer(serializers.ModelSerializer):
         return resolve_product_names_list(obj.product)
 
     def get_has_amc(self, obj):
-        if hasattr(obj, "amc_contracts") and obj.amc_contracts.exists():
-            return True
-        return bool(obj.amc_start_date and obj.amc_end_date)
+        return bool(hasattr(obj, "amc_contracts") and obj.amc_contracts.exists())
 
     def get_amc_contract_number(self, obj):
         amc = obj.amc_contracts.order_by("-id").first()
@@ -162,6 +164,22 @@ class CustomerProjectReadOnlySerializer(serializers.ModelSerializer):
     def get_amc_contract_id(self, obj):
         amc = obj.amc_contracts.order_by("-id").first()
         return amc.id if amc else None
+
+    def get_linked_services(self, obj):
+        prefetched = getattr(obj, "_prefetched_objects_cache", None) or {}
+        if "amc_services" in prefetched:
+            services = sorted(
+                list(obj.amc_services.all()),
+                key=lambda s: (s.service_date or s.created_at.date(), s.id),
+                reverse=True,
+            )
+        else:
+            services = obj.amc_services.select_related(
+                "site", "amc_contract", "project", "service_engineer"
+            ).prefetch_related(
+                "technicians", "attachments", "technician_activities", "technician_activities__technician"
+            ).order_by("-service_date", "-created_at")
+        return CustomerServiceReadOnlySerializer(services, many=True, context=self.context).data
 
 
 class CustomerCycleReadOnlySerializer(serializers.ModelSerializer):
@@ -297,6 +315,7 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
     visits = serializers.SerializerMethodField()
     visits_summary = serializers.SerializerMethodField()
     assigned_technicians = serializers.SerializerMethodField()
+    linked_services = serializers.SerializerMethodField()
 
     class Meta:
         model = AMCContract
@@ -308,6 +327,7 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
             "site",
             "site_details",
             "product",
+            "product_items",
             "amc_type",
             "amc_type_display",
             "start_date",
@@ -328,6 +348,7 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
             "visits",
             "visits_summary",
             "assigned_technicians",
+            "linked_services",
             "created_at",
             "updated_at",
         ]
@@ -367,6 +388,22 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
             for tech in obj.project.technicians.all():
                 tech_map[tech.id] = tech
         return CustomerStaffBriefSerializer(list(tech_map.values()), many=True).data
+
+    def get_linked_services(self, obj):
+        prefetched = getattr(obj, "_prefetched_objects_cache", None) or {}
+        if "services" in prefetched:
+            services = sorted(
+                [s for s in obj.services.all() if getattr(s, "service_category", "single_service") == "single_service"],
+                key=lambda s: (s.service_date or s.created_at.date(), s.id),
+                reverse=True,
+            )
+        else:
+            services = obj.services.filter(service_category="single_service").select_related(
+                "site", "amc_contract", "project", "service_engineer"
+            ).prefetch_related(
+                "technicians", "attachments", "technician_activities", "technician_activities__technician"
+            ).order_by("-service_date", "-created_at")
+        return CustomerServiceReadOnlySerializer(services, many=True, context=self.context).data
 
 
 class CustomerServiceReadOnlySerializer(serializers.ModelSerializer):
@@ -409,6 +446,7 @@ class CustomerServiceReadOnlySerializer(serializers.ModelSerializer):
             "site_name",
             "site_shortcut",
             "equipment",
+            "product_items",
             "serial_number",
             "contact_person",
             "contact_phone",

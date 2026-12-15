@@ -1,5 +1,6 @@
 import SendMessageModal from "../templates/SendMessageModal";
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import {
   MdArrowBack,
@@ -16,7 +17,9 @@ import {
   MdBuild,
   MdPeopleOutline,
   MdVerified,
-  MdOutlineShield
+  MdOutlineShield,
+  MdOutlineRemoveRedEye,
+  MdAdd
 } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import {
@@ -31,6 +34,8 @@ import {
 } from "lucide-react";
 import IssueStockModal from "../inventory/IssueStockModal";
 import ReturnStockModal from "../inventory/ReturnStockModal";
+import AddServiceForm from "../amc/AddServiceForm";
+import ProductsPricingCard from "../common/ProductsPricingCard";
 import { useUserRole } from "../../hooks/useAuth";
 
 const STAGES = [
@@ -75,6 +80,7 @@ export default function ProjectDetailView({
   };
 
   const BASE_API = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+  const navigate = useNavigate();
 
   // Role detection: Superadmin / Admin can directly issue stock; Technicians can only request stock
   const { userRole, userInfo, hasPermission } = useUserRole(BASE_API);
@@ -88,8 +94,75 @@ export default function ProjectDetailView({
   const [loadingIssuedStock, setLoadingIssuedStock] = useState(false);
   const [issueStockModalOpen, setIssueStockModalOpen] = useState(false);
   const [issueModalMode, setIssueModalMode] = useState("REQUEST"); // "ISSUE" | "REQUEST"
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [savedProductItems, setSavedProductItems] = useState(null);
+
+  useEffect(() => {
+    setSavedProductItems(null);
+  }, [project?.id, project?.product_items]);
+
+  useEffect(() => {
+    if (!BASE_API || !token) return;
+    fetch(`${BASE_API}/product/products/?limit=100`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) =>
+        setCatalogProducts(Array.isArray(d?.results) ? d.results : Array.isArray(d) ? d : [])
+      )
+      .catch(() => {});
+  }, [BASE_API, token]);
+
+  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+    const payload = {
+      product_items: cleanItems,
+      product: cleanItems.map((it) => it.name),
+      ...(totalAmount > 0 ? { project_value: totalAmount } : {}),
+    };
+    const res = await fetch(`${BASE_API}/lead/projects/${project.id}/`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Failed to update products & pricing.");
+    }
+    const updated = await res.json();
+    setSavedProductItems(updated.product_items || cleanItems);
+    if (typeof onProjectUpdated === "function") {
+      onProjectUpdated(updated);
+    }
+  };
   const [returnStockModalOpen, setReturnStockModalOpen] = useState(false);
   const [inventoryItems, setInventoryItems] = useState([]);
+
+  // Linked Services for this Project
+  const [linkedServices, setLinkedServices] = useState([]);
+  const [loadingLinkedServices, setLoadingLinkedServices] = useState(false);
+  const [showAddServiceModal, setShowAddServiceModal] = useState(false);
+
+  const fetchLinkedServices = async () => {
+    if (!project?.id) return;
+    setLoadingLinkedServices(true);
+    try {
+      const res = await fetch(`${BASE_API}/amc/services/?project=${project.id}&limit=100`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
+        setLinkedServices(list);
+      }
+    } catch (err) {
+      console.warn("Could not load linked services for project:", err);
+    } finally {
+      setLoadingLinkedServices(false);
+    }
+  };
 
   const handleOpenDirectIssue = () => {
     setIssueModalMode("ISSUE");
@@ -142,6 +215,7 @@ export default function ProjectDetailView({
     if (project?.id) {
       fetchIssuedStock();
       fetchInventoryItems();
+      fetchLinkedServices();
     }
   }, [project?.id]);
 
@@ -544,7 +618,7 @@ export default function ProjectDetailView({
               {formatCurrency(project.project_value)}
             </span>
             <span className="text-[10px] text-slate-400 font-normal block mt-0.5">
-              {project.no_of_user ? `${project.no_of_user} User Licenses` : "Turnkey execution"}
+              Turnkey execution
             </span>
           </div>
 
@@ -823,6 +897,12 @@ export default function ProjectDetailView({
                       `${tech.first_name || ""} ${tech.last_name || ""}`.trim() ||
                       tech.email;
                     const initial = (techName[0] || "T").toUpperCase();
+                    const techApproval = Array.isArray(project.technician_approvals)
+                      ? project.technician_approvals.find(
+                          (a) => String(a.technician_id) === String(tech.id)
+                        )
+                      : null;
+                    const isTechApproved = Boolean(techApproval?.approved);
                     return (
                       <div
                         key={tech.id}
@@ -837,14 +917,31 @@ export default function ProjectDetailView({
                               {techName}
                             </h5>
                             <p className="text-[10px] text-slate-400 truncate">
-                              {tech.email || "Technician"}
+                              {isTechApproved && techApproval?.approved_at
+                                ? `Approved ${new Date(techApproval.approved_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`
+                                : tech.email || "Technician"}
                             </p>
                           </div>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          Assigned
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${
+                            isTechApproved
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}
+                          title={
+                            isTechApproved && techApproval?.approved_at
+                              ? `Approved on ${new Date(techApproval.approved_at).toLocaleString("en-IN")}`
+                              : "Pending technician approval"
+                          }
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isTechApproved ? "bg-emerald-500" : "bg-amber-500"
+                            }`}
+                          ></span>
+                          {isTechApproved ? "✓ Approved" : "⏳ Pending"}
                         </span>
                       </div>
                     );
@@ -1082,6 +1179,173 @@ export default function ProjectDetailView({
                 </div>
               )}
             </div>
+
+            {/* LINKED SERVICES FOR THIS PROJECT */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center border border-sky-100/80 shrink-0">
+                    <Wrench size={16} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight">
+                      Linked Services ({linkedServices.length})
+                    </h3>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      On-demand repairs, urgent calls, and maintenance services linked to this project
+                    </p>
+                  </div>
+                </div>
+
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddServiceModal(true)}
+                    className="px-2.5 py-1.5 sm:py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer shadow-2xs self-start sm:self-auto shrink-0"
+                  >
+                    <MdAdd size={14} />
+                    <span>Add Service</span>
+                  </button>
+                )}
+              </div>
+
+              {loadingLinkedServices ? (
+                <div className="py-4 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                  <div className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                  <span>Loading linked services...</span>
+                </div>
+              ) : linkedServices.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center space-y-2">
+                  <p className="text-xs text-slate-500 font-medium">
+                    No services have been linked to this project yet.
+                  </p>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddServiceModal(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <MdAdd size={14} />
+                      <span>Log Service for This Project</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {linkedServices.map((srv) => {
+                    const isSrvDone = srv.status === "completed";
+                    const isSrvActive = srv.status === "in_progress";
+                    const techs = Array.isArray(srv.technicians_details) ? srv.technicians_details : [];
+                    const techNames = techs
+                      .map((t) => `${t.first_name || ""} ${t.last_name || ""}`.trim() || t.username || t.email)
+                      .filter(Boolean)
+                      .join(", ");
+
+                    return (
+                      <div
+                        key={srv.id}
+                        className="rounded-xl border border-slate-200/80 bg-white hover:border-sky-300 p-3 sm:p-3.5 transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                              {srv.service_number || `SRV-${srv.id}`}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900">
+                              {srv.service_type_display || srv.service_type?.replace(/_/g, " ") || "Service"}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                srv.priority === "critical"
+                                  ? "bg-rose-100 text-rose-700 border border-rose-200"
+                                  : srv.priority === "high"
+                                    ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                    : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {srv.priority_display || srv.priority}
+                            </span>
+                            {srv.amc_contract_details?.contract_id && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                                AMC: {srv.amc_contract_details.contract_id}
+                              </span>
+                            )}
+                            {srv.approval_summary?.assigned_count > 0 && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  srv.approval_summary.all_approved
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : srv.approval_summary.any_approved
+                                    ? "bg-sky-50 text-sky-700 border-sky-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                }`}
+                              >
+                                {srv.approval_summary.all_approved
+                                  ? "✓ Tech Approved"
+                                  : srv.approval_summary.any_approved
+                                  ? `${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`
+                                  : "⏳ Pending Tech Approval"}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-[10px] text-slate-500">
+                            Date: <strong className="text-slate-700">{formatDate(srv.service_date)}</strong>
+                            {srv.completion_date && (
+                              <> · Completed: <strong className="text-emerald-700">{formatDate(srv.completion_date)}</strong></>
+                            )}
+                            {" · "}
+                            {techNames ? (
+                              <span>Tech: <strong className="text-slate-700">{techNames}</strong></span>
+                            ) : (
+                              <span className="text-amber-600 italic">No technician allocated</span>
+                            )}
+                            {parseFloat(srv.service_cost || 0) > 0 && (
+                              <> · ₹{parseFloat(srv.service_cost).toLocaleString("en-IN")}</>
+                            )}
+                          </p>
+
+                          {(srv.description || srv.resolution_notes) && (
+                            <p className="text-[11px] text-slate-600 truncate max-w-xl" title={srv.resolution_notes || srv.description}>
+                              {srv.resolution_notes ? `Work Done: ${srv.resolution_notes}` : srv.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-medium capitalize ${
+                              isSrvDone
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                                : isSrvActive
+                                  ? "bg-amber-50 text-amber-700 border border-amber-100"
+                                  : "bg-sky-50 text-sky-700 border border-sky-100"
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isSrvDone ? "bg-emerald-500" : isSrvActive ? "bg-amber-500" : "bg-sky-500"
+                              }`}
+                            />
+                            {srv.status_display || srv.status?.replace(/_/g, " ") || "Scheduled"}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => navigate("/amc-services", { state: { viewingService: srv } })}
+                            className="px-2 py-1 bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 rounded-md text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="View Full Service Details"
+                          >
+                            <MdOutlineRemoveRedEye size={13} />
+                            <span>View</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* RIGHT 1 COLUMN: Sidebar Snapshot & Lifecycle Cards (Exact Followup styling) */}
@@ -1196,14 +1460,19 @@ export default function ProjectDetailView({
               <p className="text-[11px] text-slate-500 font-normal leading-relaxed mt-1">
                 Started on {formatDate(project.start_date)}. Expected operational handover by {formatDate(project.expected_to_go_live)}.
               </p>
-
-              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                <span className="text-slate-400 font-normal">Internal Team:</span>
-                <span className="font-semibold text-slate-800 text-right truncate max-w-[140px]">
-                  {project.team_members || "Operations Dept."}
-                </span>
-              </div>
             </div>
+
+            <ProductsPricingCard
+              title="Products & Pricing"
+              productItems={savedProductItems ?? project?.product_items ?? []}
+              fallbackNames={productsList}
+              catalogProducts={catalogProducts}
+              canEdit={canEdit}
+              onSave={handleSaveProductPricing}
+              valueLabel="Products Total"
+              showDlp={true}
+              defaultDlpStartDate={project?.expected_to_go_live || project?.start_date || ""}
+            />
 
             {/* CARD 3: AMC & Warranty Status */}
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
@@ -1232,6 +1501,27 @@ export default function ProjectDetailView({
                   </div>
                 )}
 
+                {(project.dlp_start_date || project.dlp_end_date || project.dlp_duration_months) && (
+                  <>
+                    {project.dlp_duration_months && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400 font-normal">DLP Duration</span>
+                        <span className="font-semibold text-slate-900">
+                          {project.dlp_duration_months} Months
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 font-normal">DLP Start</span>
+                      <span className="font-semibold text-slate-900">{formatDate(project.dlp_start_date)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400 font-normal">DLP End</span>
+                      <span className="font-semibold text-slate-900">{formatDate(project.dlp_end_date)}</span>
+                    </div>
+                  </>
+                )}
+
                 <div className="flex justify-between items-center">
                   <span className="text-slate-400 font-normal">AMC Start</span>
                   <span className="font-semibold text-slate-900">{formatDate(project.amc_start_date)}</span>
@@ -1246,7 +1536,13 @@ export default function ProjectDetailView({
                   <span className="text-slate-400 font-normal">Coverage</span>
                   <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {project.has_amc || project.amc_contract_number || project.amc_end_date ? "Active AMC Contract" : "1-Yr Standard Warranty"}
+                    {project.has_amc || project.amc_contract_number
+                      ? "Active AMC Contract"
+                      : project.dlp_duration_months
+                        ? `${project.dlp_duration_months}M DLP / Warranty`
+                        : project.dlp_start_date || project.dlp_end_date
+                          ? "Under DLP / Warranty"
+                          : "1-Yr Standard Warranty"}
                   </span>
                 </div>
               </div>
@@ -1293,6 +1589,20 @@ export default function ProjectDetailView({
         preselectedProject={project}
         currentUser={userInfo}
         allocatedTechnicians={technicians}
+      />
+
+      {/* ADD SERVICE LINKED TO THIS PROJECT */}
+      <AddServiceForm
+        open={showAddServiceModal}
+        onClose={() => setShowAddServiceModal(false)}
+        initialCustomer={project.customer_details}
+        initialProject={project}
+        baseApi={BASE_API}
+        token={token}
+        onSuccess={() => {
+          fetchLinkedServices();
+          if (onProjectUpdated) onProjectUpdated();
+        }}
       />
     </div>
   );
