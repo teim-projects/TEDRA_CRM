@@ -1141,15 +1141,20 @@ export default function ServiceDetailView({
                 </span>
               ) : currentService.approval_summary?.all_approved ? (
                 <span className="text-[9px] bg-emerald-50 text-emerald-700 font-bold px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
-                  ✓ Approved
-                </span>
-              ) : currentService.approval_summary?.any_approved ? (
-                <span className="text-[9px] bg-sky-50 text-sky-700 font-bold px-1.5 py-0.5 rounded border border-sky-200 shrink-0">
-                  {currentService.approval_summary.approved_count}/{currentService.approval_summary.assigned_count} Approved
+                  {currentService.approval_summary.assigned_count > 1
+                    ? `✓ ${currentService.approval_summary.approved_count}/${currentService.approval_summary.assigned_count} Approved`
+                    : "✓ Approved"}
                 </span>
               ) : (
-                <span className="text-[9px] bg-amber-50 text-amber-700 font-bold px-1.5 py-0.5 rounded border border-amber-200 shrink-0">
-                  Pending Approval
+                <span
+                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                    currentService.approval_summary?.any_approved
+                      ? "bg-sky-50 text-sky-700 border-sky-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {currentService.approval_summary?.approved_count ?? 0}/
+                  {currentService.approval_summary?.assigned_count ?? techniciansList.length} Approved
                 </span>
               )}
             </div>
