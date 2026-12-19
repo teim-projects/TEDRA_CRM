@@ -6,7 +6,7 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
-from api.permissions import is_admin_or_subadmin
+from api.permissions import is_admin_or_subadmin, can_view_all_module_records
 import logging
 from .serializers import (
     QuotationSerializer, QuotationCreateSerializer,
@@ -174,7 +174,7 @@ class QuotationViewSet(viewsets.ModelViewSet):
             )
             .order_by('-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'quotations'):
             qs = qs.filter(
                 Q(created_by=user) |
                 Q(lead__assigned_executive=user) |

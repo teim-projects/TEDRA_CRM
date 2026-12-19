@@ -14,6 +14,7 @@ import {
   Clock
 } from "lucide-react";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import { useUserRole } from "../../hooks/useAuth";
 import TableView from "../TableView";
 import AddInventoryItemModal from "./AddInventoryItemModal";
 import AddStockModal from "./AddStockModal";
@@ -24,6 +25,8 @@ import ReturnApprovalsView from "./ReturnApprovalsView";
 
 export default function InventoryStockView({ onRefreshParentCounts, onNavigateTab, baseApi: propBaseApi }) {
   const baseApi = (propBaseApi || getBaseApiUrl() || "http://localhost:8000").replace(/\/$/, "");
+  const { hasPermission } = useUserRole(baseApi);
+  const canEditInventory = hasPermission("inventory", "edit");
 
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState({
@@ -310,18 +313,20 @@ export default function InventoryStockView({ onRefreshParentCounts, onNavigateTa
       </button>
 
       {/* Edit Button */}
-      <button
-        onClick={() => {
-          setEditingItem(item);
-          setIsAddItemOpen(true);
-        }}
-        className="px-1.5 py-0.5 text-xs font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-        title="Edit Item Details"
-      >
-        Edit
-      </button>
+      {canEditInventory && (
+        <button
+          onClick={() => {
+            setEditingItem(item);
+            setIsAddItemOpen(true);
+          }}
+          className="px-1.5 py-0.5 text-xs font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+          title="Edit Item Details"
+        >
+          Edit
+        </button>
+      )}
     </div>
-  ), []);
+  ), [canEditInventory]);
 
   return (
     <div className="space-y-3.5 font-sans antialiased text-slate-800">

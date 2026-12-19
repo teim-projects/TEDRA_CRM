@@ -13,7 +13,7 @@ from django.utils import timezone
 from .filters import LeadFilter
 from rest_framework.decorators import action
 from django.db import transaction
-from api.permissions import is_admin_or_subadmin
+from api.permissions import is_admin_or_subadmin, can_view_all_module_records
 
 
 class CustomerViewsets(viewsets.ModelViewSet):
@@ -34,7 +34,7 @@ class CustomerViewsets(viewsets.ModelViewSet):
             .prefetch_related("referred_leads", "projects")
             .order_by('-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'customers'):
             queryset = queryset.filter(
                 Q(sales_executive=user) |
                 Q(lead__assigned_executive=user) |
@@ -268,7 +268,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             )
             .order_by('-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'projects'):
             queryset = queryset.filter(
                 Q(project_executive=user) |
                 Q(created_by=user) |
@@ -424,7 +424,7 @@ class LeadViewSet(viewsets.ModelViewSet):
             )
         )
 
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'leads'):
             queryset = queryset.filter(Q(assigned_executive=user) | Q(created_by=user))
 
         lead_source = self.request.query_params.get("lead_source")
@@ -1327,7 +1327,7 @@ class LeadFollowUpViewSet(viewsets.ModelViewSet):
             .select_related("lead", "site", "created_by")
             .prefetch_related("faq_answers__faq")
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'followups'):
             qs = qs.filter(
                 Q(created_by=user) |
                 Q(lead__assigned_executive=user) |

@@ -1970,25 +1970,29 @@ export default function CustomerDetailView({
                           );
                         })()}
                         <div className="flex items-center gap-1 shrink-0 ml-auto">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSite(site);
-                              setShowAddSiteModal(true);
-                            }}
-                            className="p-1 hover:text-amber-600 hover:bg-amber-50 rounded cursor-pointer"
-                            title="Edit Site"
-                          >
-                            <MdEdit size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSite(site.id, site.name)}
-                            className="p-1 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                            title="Delete Site"
-                          >
-                            <MdDelete size={12} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSite(site);
+                                setShowAddSiteModal(true);
+                              }}
+                              className="p-1 hover:text-amber-600 hover:bg-amber-50 rounded cursor-pointer"
+                              title="Edit Site"
+                            >
+                              <MdEdit size={12} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSite(site.id, site.name)}
+                              className="p-1 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                              title="Delete Site"
+                            >
+                              <MdDelete size={12} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2312,27 +2316,31 @@ export default function CustomerDetailView({
                           })()}
 
                           <div className="flex items-center gap-1 ml-auto">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingSite(site);
-                                setShowAddSiteModal(true);
-                              }}
-                              className="px-2 py-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
-                              title="Edit Site Details"
-                            >
-                              <MdEdit size={12} />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSite(site.id, site.name)}
-                              className="px-2 py-0.5 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
-                              title="Delete Site"
-                            >
-                              <MdDelete size={12} />
-                              <span>Delete</span>
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSite(site);
+                                  setShowAddSiteModal(true);
+                                }}
+                                className="px-2 py-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                title="Edit Site Details"
+                              >
+                                <MdEdit size={12} />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSite(site.id, site.name)}
+                                className="px-2 py-0.5 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                title="Delete Site"
+                              >
+                                <MdDelete size={12} />
+                                <span>Delete</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -2411,25 +2419,29 @@ export default function CustomerDetailView({
                             <span>+ Project</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingSite(site);
-                            setShowAddSiteModal(true);
-                          }}
-                          className="p-1 bg-amber-50 hover:bg-amber-100 text-amber-600 hover:text-amber-700 rounded transition-all duration-150 text-xs shadow-2xs cursor-pointer"
-                          title="Edit Site"
-                        >
-                          <MdEdit size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSite(site.id, site.name)}
-                          className="p-1 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 rounded transition-all duration-150 text-xs shadow-2xs cursor-pointer"
-                          title="Delete Site"
-                        >
-                          <MdDelete size={14} />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSite(site);
+                              setShowAddSiteModal(true);
+                            }}
+                            className="p-1 bg-amber-50 hover:bg-amber-100 text-amber-600 hover:text-amber-700 rounded transition-all duration-150 text-xs shadow-2xs cursor-pointer"
+                            title="Edit Site"
+                          >
+                            <MdEdit size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSite(site.id, site.name)}
+                            className="p-1 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 rounded transition-all duration-150 text-xs shadow-2xs cursor-pointer"
+                            title="Delete Site"
+                          >
+                            <MdDelete size={14} />
+                          </button>
+                        )}
                       </div>
                     );
                   }}

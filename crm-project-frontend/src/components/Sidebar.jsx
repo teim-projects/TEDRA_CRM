@@ -311,10 +311,10 @@ export default function Sidebar({ children }) {
 
     const keyToModuleMap = {
       home: "dashboard",
-      todays_work: "amc",
-      work_desk: "amc",
-      field_map: "amc",
-      completed_work: "amc",
+      todays_work: "services",
+      work_desk: "work_desk",
+      field_map: "field_map",
+      completed_work: "services",
       leads: "leads",
       followups: "followups",
       quotes: "quotations",
@@ -323,12 +323,12 @@ export default function Sidebar({ children }) {
       contacts: "customers",
       projects: "projects",
       amc: "amc",
-      amc_services: "amc",
+      amc_services: "services",
       terms: "terms",
       templates: "templates",
       tally: "tally",
       accounts: "accounts",
-      technicians: "accounts",
+      technicians: "technicians",
       roles: "roles",
       billing: "billing",
       invoices: "invoices",
@@ -338,12 +338,6 @@ export default function Sidebar({ children }) {
     return allSidebarItems.filter((item) => {
       if (item.section === "CUSTOMER PORTAL") {
         return false;
-      }
-      if (item.key === "work_desk" || item.key === "field_map") {
-        return true;
-      }
-      if (item.key === "technicians") {
-        return hasPermission("accounts", "view") || rName === "technician" || rName === "admin" || userInfo?.is_superuser;
       }
       const moduleKey = keyToModuleMap[item.key] || item.key;
       return hasPermission(moduleKey, "view");

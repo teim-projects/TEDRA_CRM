@@ -30,9 +30,9 @@ export default function Technicians() {
   const BASE_API = import.meta.env.VITE_BASE_API_URL ?? "http://127.0.0.1:8000";
 
   const { hasPermission } = useUserRole(BASE_API);
-  const canCreateAccount = hasPermission("accounts", "create");
-  const canEditAccount = hasPermission("accounts", "edit");
-  const canDeleteAccount = hasPermission("accounts", "delete");
+  const canCreateAccount = hasPermission("technicians", "create");
+  const canEditAccount = hasPermission("technicians", "edit");
+  const canDeleteAccount = hasPermission("technicians", "delete");
 
   const [rows, setRows] = useState([]);
   const [allRows, setAllRows] = useState([]);

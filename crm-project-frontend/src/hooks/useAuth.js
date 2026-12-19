@@ -19,6 +19,10 @@ const SYSTEM_MODULE_KEYS = [
   "inventory",
   "invoices",
   "tickets",
+  "services",
+  "work_desk",
+  "field_map",
+  "technicians",
 ];
 
 function getDefaultPermissionsForRole(roleName) {
@@ -29,7 +33,7 @@ function getDefaultPermissionsForRole(roleName) {
     if (norm === "admin" || norm === "superuser") {
       matrix[key] = { view: true, create: true, edit: true, delete: true };
     } else {
-      const isSystemAdminMod = key === "accounts" || key === "roles";
+      const isSystemAdminMod = key === "accounts" || key === "roles" || key === "technicians";
       matrix[key] = { view: !isSystemAdminMod, create: false, edit: false, delete: false };
     }
   });
@@ -110,9 +114,7 @@ export function useUserRole(baseApi) {
     // 1. DYNAMIC CHECK FROM DB ROLE PERMISSIONS OBJECT
     if (userRole?.permissions && typeof userRole.permissions === 'object' && Object.keys(userRole.permissions).length > 0) {
       const modPerms = userRole.permissions[moduleKey];
-      if (modPerms !== undefined && modPerms !== null) {
-        return Boolean(modPerms[action]);
-      }
+      return modPerms ? Boolean(modPerms[action]) : false;
     }
 
     // 2. DYNAMIC CHECK FROM LOCAL STORAGE CACHE (KEYED BY ROLE NAME)

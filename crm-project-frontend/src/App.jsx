@@ -209,17 +209,17 @@ function AppRoutes() {
       <Route
         path="/technician/work-desk"
         element={
-          <ProtectedRoute>
+          <ModuleProtectedRoute module="work_desk">
             <WorkDesk />
-          </ProtectedRoute>
+          </ModuleProtectedRoute>
         }
       />
       <Route
         path="/technician/field-map"
         element={
-          <ProtectedRoute>
+          <ModuleProtectedRoute module="field_map">
             <FieldMap />
-          </ProtectedRoute>
+          </ModuleProtectedRoute>
         }
       />
       <Route
@@ -284,9 +284,9 @@ function AppRoutes() {
       <Route
         path="/technicians"
         element={
-          <ProtectedRoute>
+          <ModuleProtectedRoute module="technicians">
             <Technicians />
-          </ProtectedRoute>
+          </ModuleProtectedRoute>
         }
       />
       <Route
@@ -340,7 +340,7 @@ function AppRoutes() {
       <Route
         path="/amc-services"
         element={
-          <ModuleProtectedRoute module="amc">
+          <ModuleProtectedRoute module="services">
             <AMCServices />
           </ModuleProtectedRoute>
         }

@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models import Q
-from api.permissions import is_admin_or_subadmin
+from api.permissions import is_admin_or_subadmin, can_view_all_module_records
 from .models import AMCContract, AMCStatus, AMCCycle, AMCService, AMCVisit, ServiceCategory, ServiceStatus, ServiceAttachment
 from .serializers import (
     AMCContractSerializer,
@@ -72,7 +72,7 @@ class AMCContractViewSet(viewsets.ModelViewSet):
             )
             .order_by('-updated_at', '-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'amc'):
             qs = qs.filter(
                 Q(support_coordinator=user) |
                 Q(created_by=user) |
@@ -296,7 +296,7 @@ class AMCServiceViewSet(viewsets.ModelViewSet):
             )
             .order_by('-service_date', '-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'services'):
             qs = qs.filter(
                 Q(service_engineer=user) |
                 Q(technicians=user) |
@@ -517,7 +517,7 @@ class AMCVisitViewSet(viewsets.ModelViewSet):
             )
             .order_by('visit_date', 'visit_index', '-created_at')
         )
-        if not is_admin_or_subadmin(user):
+        if not can_view_all_module_records(user, 'services'):
             qs = qs.filter(
                 Q(service_engineer=user) |
                 Q(technicians=user) |

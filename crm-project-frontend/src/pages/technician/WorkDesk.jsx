@@ -26,12 +26,15 @@ import AllocateTechniciansModal from "../../components/projects/AllocateTechnici
 import { navigateToLocation, getCurrentCoordinates } from "../../utils/navigation";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import { useUserRole } from "../../hooks/useAuth";
 
 export default function WorkDesk() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const BASE_API = getBaseApiUrl();
+  const { hasPermission } = useUserRole(BASE_API);
+  const canEditWorkDesk = hasPermission("work_desk", "edit");
 
   const token = useMemo(
     () =>
@@ -789,16 +792,18 @@ export default function WorkDesk() {
         })()}
 
         {/* Log Activity Note Button */}
-        <button
-          onClick={() => setSelectedServiceForNote(row)}
-          className="p-1 bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 rounded transition-all duration-150 text-sm shadow-sm cursor-pointer"
-          title="Add Site Log / Note"
-        >
-          <MdEditDocument />
-        </button>
+        {canEditWorkDesk && (
+          <button
+            onClick={() => setSelectedServiceForNote(row)}
+            className="p-1 bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 rounded transition-all duration-150 text-sm shadow-sm cursor-pointer"
+            title="Add Site Log / Note"
+          >
+            <MdEditDocument />
+          </button>
+        )}
       </div>
     );
-  }, [approvingKey, handleApproveAssignment]);
+  }, [approvingKey, handleApproveAssignment, canEditWorkDesk]);
 
   const currentPageData = getCurrentPageData();
 

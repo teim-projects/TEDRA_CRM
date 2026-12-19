@@ -12,6 +12,25 @@ def is_admin_or_subadmin(user):
     return role_name.lower() in ('admin', 'sub-admin', 'subadmin')
 
 
+def can_view_all_module_records(user, module_key):
+    """
+    Return True if user is admin/subadmin or has explicit `view` permission
+    for `module_key` on their assigned Role (excluding technician/customer).
+    """
+    if is_admin_or_subadmin(user):
+        return True
+    if not (user and user.is_authenticated):
+        return False
+    role = getattr(user, 'role', None)
+    role_name = (getattr(role, 'name', '') or '').lower()
+    if not role_name or role_name == 'customer' or 'technician' in role_name or getattr(user, 'is_customer', False):
+        return False
+    perms = getattr(role, 'permissions', None)
+    if isinstance(perms, dict) and module_key in perms:
+        return bool((perms.get(module_key) or {}).get('view'))
+    return role_name == 'manager'
+
+
 class IsAdminOrSubAdmin(BasePermission):
     """
     Allow access to:

@@ -57,11 +57,6 @@ export const SYSTEM_MODULES = [
     description: "Manage staff accounts, credentials, and operational roles",
   },
   {
-    key: "templates",
-    name: "Message Templates",
-    description: "Manage dynamic Email and WhatsApp message templates",
-  },
-  {
     key: "billing",
     name: "Billing & Bank Master",
     description: "Manage bank accounts, IFSC, UPI IDs, and QR code details",
@@ -70,6 +65,51 @@ export const SYSTEM_MODULES = [
     key: "tickets",
     name: "Support Tickets",
     description: "View customer support tickets, assign technicians, and update ticket statuses",
+  },
+  {
+    key: "services",
+    name: "Services",
+    description: "View, schedule, and manage AMC and breakdown service visits",
+  },
+  {
+    key: "invoices",
+    name: "Invoicing",
+    description: "Create, view, edit, and download Tax & Proforma invoices",
+  },
+  {
+    key: "work_desk",
+    name: "WorkDesk",
+    description: "Access technician work desk, active jobs, and visit execution",
+  },
+  {
+    key: "field_map",
+    name: "Field Route Map",
+    description: "View field route map, customer sites, and technician locations",
+  },
+  {
+    key: "templates",
+    name: "Message Template",
+    description: "Manage dynamic Email and WhatsApp message templates",
+  },
+  {
+    key: "technicians",
+    name: "Technicians",
+    description: "Manage technician profiles, assignments, and field staff",
+  },
+  {
+    key: "roles",
+    name: "Role Management",
+    description: "Create roles and configure module permission matrices",
+  },
+  {
+    key: "inventory",
+    name: "Inventory",
+    description: "Manage stock levels, issue/return logs, and warehouse items",
+  },
+  {
+    key: "tally",
+    name: "Tally Integration",
+    description: "Configure Tally sync, ledgers, and accounting export",
   },
 ];
 
@@ -82,8 +122,8 @@ const getDefaultPermissionsForRole = (roleName = "") => {
     if (norm === "admin" || norm === "superuser") {
       permissions[mod.key] = { view: true, create: true, edit: true, delete: true };
     } else if (norm === "technician") {
-      const techAllowed = ["dashboard", "projects", "amc", "products", "customers"];
-      const techEdit = ["projects", "amc"];
+      const techAllowed = ["dashboard", "projects", "amc", "services", "work_desk", "field_map", "products", "customers"];
+      const techEdit = ["projects", "amc", "services", "work_desk"];
       permissions[mod.key] = {
         view: techAllowed.includes(mod.key),
         create: false,
@@ -91,7 +131,7 @@ const getDefaultPermissionsForRole = (roleName = "") => {
         delete: false,
       };
     } else {
-      const isSystemAdminMod = mod.key === "accounts" || mod.key === "roles";
+      const isSystemAdminMod = mod.key === "accounts" || mod.key === "roles" || mod.key === "technicians";
       permissions[mod.key] = {
         view: !isSystemAdminMod,
         create: false,
@@ -177,13 +217,28 @@ export default function RolePermissionManagement({ baseApi = "" }) {
     fetchRoles();
   }, [fetchRoles]);
 
+  // Normalize matrix so every module in SYSTEM_MODULES has explicit boolean flags
+  const normalizeMatrix = useCallback((raw = {}) => {
+    const normalized = {};
+    SYSTEM_MODULES.forEach((mod) => {
+      const entry = raw?.[mod.key] || {};
+      normalized[mod.key] = {
+        view: Boolean(entry.view),
+        create: Boolean(entry.create),
+        edit: Boolean(entry.edit),
+        delete: Boolean(entry.delete),
+      };
+    });
+    return normalized;
+  }, []);
+
   // Load Permissions when selectedRole changes
   useEffect(() => {
     if (!selectedRole) return;
 
     // 1. Load from DB role object if permissions exist
     if (selectedRole.permissions && typeof selectedRole.permissions === 'object' && Object.keys(selectedRole.permissions).length > 0) {
-      setMatrix(selectedRole.permissions);
+      setMatrix(normalizeMatrix(selectedRole.permissions));
       return;
     }
 
@@ -192,7 +247,7 @@ export default function RolePermissionManagement({ baseApi = "" }) {
     const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
-        setMatrix(JSON.parse(saved));
+        setMatrix(normalizeMatrix(JSON.parse(saved)));
         return;
       } catch (e) {
         console.error("Error parsing saved role permissions:", e);
@@ -201,7 +256,7 @@ export default function RolePermissionManagement({ baseApi = "" }) {
 
     // 3. Fallback defaults
     setMatrix(getDefaultPermissionsForRole(selectedRole.name));
-  }, [selectedRole]);
+  }, [selectedRole, normalizeMatrix]);
 
   // Toggle single permission for a module
   const togglePermission = (moduleKey, action) => {
@@ -293,8 +348,11 @@ export default function RolePermissionManagement({ baseApi = "" }) {
     if (!selectedRole) return;
     setSaving(true);
 
+    const normalizedMatrix = normalizeMatrix(matrix);
+    setMatrix(normalizedMatrix);
+
     const storageKey = `crm_role_permissions_${selectedRole.name.toLowerCase()}`;
-    localStorage.setItem(storageKey, JSON.stringify(matrix));
+    localStorage.setItem(storageKey, JSON.stringify(normalizedMatrix));
 
     try {
       if (selectedRole.id) {
@@ -304,7 +362,7 @@ export default function RolePermissionManagement({ baseApi = "" }) {
             "Content-Type": "application/json",
             Authorization: token ? `Bearer ${token}` : "",
           },
-          body: JSON.stringify({ permissions: matrix }),
+          body: JSON.stringify({ permissions: normalizedMatrix }),
         });
 
         if (res.ok) {

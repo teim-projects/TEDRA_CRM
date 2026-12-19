@@ -8,10 +8,14 @@ import {
   X
 } from "lucide-react";
 import { getBaseApiUrl } from "../../utils/apiConfig";
+import { useUserRole } from "../../hooks/useAuth";
 import TableView from "../TableView";
 
 export default function VendorView({ onRefreshParentCounts, onNavigateTab, baseApi: propBaseApi }) {
   const baseApi = (propBaseApi || getBaseApiUrl() || "http://localhost:8000").replace(/\/$/, "");
+  const { hasPermission } = useUserRole(baseApi);
+  const canEditVendor = hasPermission("inventory", "edit");
+  const canDeleteVendor = hasPermission("inventory", "delete");
 
   const [vendors, setVendors] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -300,23 +304,27 @@ export default function VendorView({ onRefreshParentCounts, onNavigateTab, baseA
         + PO
       </button>
 
-      <button
-        onClick={() => openEditModal(vendor)}
-        className="px-2 py-0.5 text-xs font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-        title="Edit Vendor"
-      >
-        Edit
-      </button>
+      {canEditVendor && (
+        <button
+          onClick={() => openEditModal(vendor)}
+          className="px-2 py-0.5 text-xs font-medium rounded border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+          title="Edit Vendor"
+        >
+          Edit
+        </button>
+      )}
 
-      <button
-        onClick={() => handleDelete(vendor.id, vendor.name)}
-        className="px-2 py-0.5 text-xs font-medium rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer"
-        title="Delete Vendor"
-      >
-        Delete
-      </button>
+      {canDeleteVendor && (
+        <button
+          onClick={() => handleDelete(vendor.id, vendor.name)}
+          className="px-2 py-0.5 text-xs font-medium rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer"
+          title="Delete Vendor"
+        >
+          Delete
+        </button>
+      )}
     </div>
-  ), [onNavigateTab]);
+  ), [onNavigateTab, canEditVendor, canDeleteVendor]);
 
   return (
     <div className="space-y-3.5 font-sans antialiased text-slate-800">

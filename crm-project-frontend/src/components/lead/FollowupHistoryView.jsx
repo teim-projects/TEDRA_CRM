@@ -15,6 +15,7 @@ import {
 } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
+import { useUserRole } from "../../hooks/useAuth";
 
 export default function FollowupHistoryView({
   leadId,
@@ -26,6 +27,9 @@ export default function FollowupHistoryView({
   onRefreshList,
   refreshTrigger = 0,
 }) {
+  const { hasPermission } = useUserRole(baseApi);
+  const canEditFollowup = hasPermission("followups", "edit");
+  const canDeleteFollowup = hasPermission("followups", "delete");
   const [currentLead, setCurrentLead] = useState(initialLead);
   const [leadSites, setLeadSites] = useState([]);
   const [selectedSiteId, setSelectedSiteId] = useState("all");
@@ -431,21 +435,25 @@ export default function FollowupHistoryView({
               >
                 <MdMail size={15} />
               </button>
-              <button
-                type="button"
-                onClick={() => onAddFollowUp && onAddFollowUp(currentLead, selectedSiteId !== "all" ? selectedSiteId : null)}
-                className="p-1.5 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
-                title="Add / Edit Follow-up"
-              >
-                <MdEdit size={15} />
-              </button>
-              <button
-                type="button"
-                className="p-1.5 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                title="Delete"
-              >
-                <MdDeleteOutline size={16} />
-              </button>
+              {canEditFollowup && (
+                <button
+                  type="button"
+                  onClick={() => onAddFollowUp && onAddFollowUp(currentLead, selectedSiteId !== "all" ? selectedSiteId : null)}
+                  className="p-1.5 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                  title="Add / Edit Follow-up"
+                >
+                  <MdEdit size={15} />
+                </button>
+              )}
+              {canDeleteFollowup && (
+                <button
+                  type="button"
+                  className="p-1.5 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                  title="Delete"
+                >
+                  <MdDeleteOutline size={16} />
+                </button>
+              )}
             </div>
           </div>
         </div>

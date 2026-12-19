@@ -15,11 +15,16 @@ import TableView from "../components/TableView";
 import AddInvoiceModal from "../components/invoice/AddInvoiceModal";
 import { getBaseApiUrl } from "../utils/apiConfig";
 import { exportToExcel, formatExcelDate } from "../utils/excelExport";
+import { useUserRole } from "../hooks/useAuth";
 
 export default function InvoiceManagement() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const baseApi = getBaseApiUrl();
+  const { hasPermission } = useUserRole(baseApi);
+  const canCreateInvoice = hasPermission("invoices", "create");
+  const canEditInvoice = hasPermission("invoices", "edit");
+  const canDeleteInvoice = hasPermission("invoices", "delete");
 
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -714,6 +719,7 @@ export default function InvoiceManagement() {
             </div>
 
             {/* Add Invoice (Exact Quotation Add Button UI) */}
+            {canCreateInvoice && (
             <button
               type="button"
               onClick={() => {
@@ -725,6 +731,7 @@ export default function InvoiceManagement() {
               <MdAdd className="text-base sm:text-sm" />
               <span>Add Invoice</span>
             </button>
+            )}
           </div>
         </div>
 
@@ -788,6 +795,7 @@ export default function InvoiceManagement() {
                 </button>
 
                 {/* Edit Invoice (Opens Popup Form) */}
+                {canEditInvoice && (
                 <button
                   type="button"
                   onClick={() => {
@@ -799,6 +807,7 @@ export default function InvoiceManagement() {
                 >
                   <MdEdit />
                 </button>
+                )}
 
                 {/* Download PDF */}
                 <button
@@ -811,6 +820,7 @@ export default function InvoiceManagement() {
                 </button>
 
                 {/* Delete */}
+                {canDeleteInvoice && (
                 <button
                   type="button"
                   onClick={() => handleDelete(row.id, row.invoice_number)}
@@ -819,6 +829,7 @@ export default function InvoiceManagement() {
                 >
                   <MdDelete />
                 </button>
+                )}
               </div>
             )}
           />

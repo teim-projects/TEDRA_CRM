@@ -1058,17 +1058,19 @@ export default function AMCDetailView({
                             })()}
 
                             {/* Reschedule & Edit Visit Button */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedVisitSlot(slot);
-                                setEditingVisitModalOpen(true);
-                              }}
-                              className="p-1 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
-                              title="Reschedule Service Date & Reassign Technicians"
-                            >
-                              <MdEdit size={13} />
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedVisitSlot(slot);
+                                  setEditingVisitModalOpen(true);
+                                }}
+                                className="p-1 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                                title="Reschedule Service Date & Reassign Technicians"
+                              >
+                                <MdEdit size={13} />
+                              </button>
+                            )}
                           </div>
                         </div>
 

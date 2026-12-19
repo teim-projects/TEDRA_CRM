@@ -36,9 +36,9 @@ export default function AMCServices() {
   const location = useLocation();
   const pendingServiceIdRef = useRef(null);
   const { hasPermission } = useUserRole(BASE_API);
-  const canCreateAMC = hasPermission("amc", "create");
-  const canEditAMC = hasPermission("amc", "edit");
-  const canDeleteAMC = hasPermission("amc", "delete");
+  const canCreateAMC = hasPermission("services", "create");
+  const canEditAMC = hasPermission("services", "edit");
+  const canDeleteAMC = hasPermission("services", "delete");
 
   const token = useMemo(
     () =>
