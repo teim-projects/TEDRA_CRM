@@ -1281,10 +1281,10 @@ export default function ProjectDetailView({
                                 }`}
                               >
                                 {srv.approval_summary.all_approved
-                                  ? "✓ Tech Approved"
-                                  : srv.approval_summary.any_approved
-                                  ? `${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`
-                                  : "⏳ Pending Tech Approval"}
+                                  ? srv.approval_summary.assigned_count > 1
+                                    ? `✓ ${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`
+                                    : "✓ Tech Approved"
+                                  : `${srv.approval_summary.approved_count}/${srv.approval_summary.assigned_count} Tech Approved`}
                               </span>
                             )}
                           </div>

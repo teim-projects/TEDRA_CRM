@@ -507,10 +507,10 @@ export default function AMCServices() {
                 }`}
               >
                 {r.approval_summary.all_approved
-                  ? "✓ Approved"
-                  : r.approval_summary.any_approved
-                  ? `${r.approval_summary.approved_count}/${r.approval_summary.assigned_count} Approved`
-                  : "⏳ Pending Approval"}
+                  ? r.approval_summary.assigned_count > 1
+                    ? `✓ ${r.approval_summary.approved_count}/${r.approval_summary.assigned_count} Approved`
+                    : "✓ Approved"
+                  : `${r.approval_summary.approved_count}/${r.approval_summary.assigned_count} Approved`}
               </span>
             )}
           </div>

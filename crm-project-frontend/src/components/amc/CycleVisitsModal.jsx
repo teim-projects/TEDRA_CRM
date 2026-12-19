@@ -379,10 +379,10 @@ export default function CycleVisitsModal({
                               }`}
                             >
                               {v.approval_summary.all_approved
-                                ? "✓ Tech Approved"
-                                : v.approval_summary.any_approved
-                                ? `${v.approval_summary.approved_count}/${v.approval_summary.assigned_count} Approved`
-                                : "⏳ Pending Approval"}
+                                ? v.approval_summary.assigned_count > 1
+                                  ? `✓ ${v.approval_summary.approved_count}/${v.approval_summary.assigned_count} Approved`
+                                  : "✓ Tech Approved"
+                                : `${v.approval_summary.approved_count}/${v.approval_summary.assigned_count} Approved`}
                             </span>
                           )}
                         </td>

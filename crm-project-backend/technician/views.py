@@ -1398,13 +1398,10 @@ class TechnicianAssignmentApproveView(APIView):
         if not target:
             return Response({'error': 'Assigned work item not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        is_assigned = (
-            target.technicians.filter(id=user.id).exists() or
-            getattr(target, 'service_engineer_id', None) == user.id
-        )
-        if not is_assigned and not is_admin_or_subadmin(user):
+        is_assigned = target.technicians.filter(id=user.id).exists()
+        if not is_assigned:
             return Response(
-                {'error': 'You are not assigned to this work item.'},
+                {'error': 'Only technicians assigned to this work item can approve it.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
 

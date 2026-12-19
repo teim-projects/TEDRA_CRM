@@ -32,11 +32,6 @@ def build_approval_summary(obj, current_user_id=None):
             seen_ids.add(u.id)
             assigned_users.append(u)
 
-    eng = getattr(obj, 'service_engineer', None)
-    if eng and eng.id not in seen_ids:
-        seen_ids.add(eng.id)
-        assigned_users.append(eng)
-
     prefetched = getattr(obj, '_prefetched_objects_cache', None) or {}
     if 'technician_approvals' in prefetched:
         approvals = list(obj.technician_approvals.all())
@@ -86,9 +81,6 @@ def prune_unassigned_approvals(instance, fk_field_name):
     from .models import TechnicianAssignmentApproval
 
     assigned_ids = set(instance.technicians.values_list('id', flat=True))
-    eng_id = getattr(instance, 'service_engineer_id', None)
-    if eng_id:
-        assigned_ids.add(eng_id)
 
     qs = TechnicianAssignmentApproval.objects.filter(**{fk_field_name: instance})
     if assigned_ids:
