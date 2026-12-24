@@ -80,10 +80,24 @@ export default function AMCDetailView({
   }, [AMC_BASE_API, token]);
 
   const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+    const hasTax = Boolean(
+      amc?.has_extra_tax ||
+        amc?.tax_type ||
+        Number(amc?.tax_value || 0) > 0 ||
+        Number(amc?.tax_amount || 0) > 0
+    );
+    const taxVal = Math.max(0, Number(amc?.tax_value || 0));
+    const computedTax = hasTax
+      ? amc?.tax_mode === "fixed"
+        ? Math.round(taxVal * 100) / 100
+        : Math.round(((totalAmount * taxVal) / 100) * 100) / 100
+      : 0;
+    const finalAnnual = Math.round((totalAmount + computedTax) * 100) / 100;
     const payload = {
       product_items: cleanItems,
       product: cleanItems.map((it) => it.name).join(", "),
-      ...(totalAmount > 0 ? { annual_value: totalAmount } : {}),
+      ...(hasTax ? { tax_amount: computedTax } : {}),
+      ...(totalAmount > 0 ? { annual_value: finalAnnual } : {}),
     };
     const res = await fetch(`${AMC_BASE_API}/amc/contracts/${amc.id}/`, {
       method: "PATCH",
@@ -1383,6 +1397,14 @@ export default function AMCDetailView({
               canEdit={canEdit}
               onSave={handleSaveProductPricing}
               valueLabel="Contract Products Total"
+              taxInfo={{
+                amc_type: safeAmc?.amc_type,
+                has_extra_tax: safeAmc?.has_extra_tax,
+                tax_type: safeAmc?.tax_type,
+                tax_mode: safeAmc?.tax_mode,
+                tax_value: safeAmc?.tax_value,
+                tax_amount: safeAmc?.tax_amount,
+              }}
             />
 
             {/* CARD 1: Coverage */}

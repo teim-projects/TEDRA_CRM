@@ -330,6 +330,12 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
             "product_items",
             "amc_type",
             "amc_type_display",
+            "has_extra_tax",
+            "show_price_breakdown",
+            "tax_type",
+            "tax_mode",
+            "tax_value",
+            "tax_amount",
             "start_date",
             "end_date",
             "annual_value",
@@ -408,6 +414,7 @@ class CustomerAMCReadOnlySerializer(serializers.ModelSerializer):
 
 class CustomerServiceReadOnlySerializer(serializers.ModelSerializer):
     service_category_display = serializers.CharField(source="get_service_category_display", read_only=True)
+    amc_type_display = serializers.CharField(source="get_amc_type_display", read_only=True)
     service_type_display = serializers.CharField(source="get_service_type_display", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     priority_display = serializers.CharField(source="get_priority_display", read_only=True)
@@ -447,6 +454,14 @@ class CustomerServiceReadOnlySerializer(serializers.ModelSerializer):
             "site_shortcut",
             "equipment",
             "product_items",
+            "amc_type",
+            "amc_type_display",
+            "has_extra_tax",
+            "tax_type",
+            "tax_mode",
+            "tax_value",
+            "tax_amount",
+            "service_cost",
             "serial_number",
             "contact_person",
             "contact_phone",

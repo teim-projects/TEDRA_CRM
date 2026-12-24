@@ -196,13 +196,29 @@ export default function FollowupHistoryView({
   }, [latestFollowup]);
 
 
+  const resolveExecutiveName = (userDetails) => {
+    if (!userDetails || typeof userDetails !== "object") return "";
+    const combined = `${userDetails.first_name || ""} ${userDetails.last_name || ""}`.trim();
+    return (
+      (userDetails.full_name || "").trim() ||
+      combined ||
+      (userDetails.name || "").trim() ||
+      (userDetails.username || "").trim() ||
+      (userDetails.email || "").trim()
+    );
+  };
+
   // Key metrics
   const totalFollowupsCount = followupsList.length;
   const lastFollowupDate = latestFollowup?.followup_date || currentLead?.last_followup_date || currentLead?.enquiry_date;
-  const lastFollowupOwner = latestFollowup?.created_by_details?.full_name || 
-    latestFollowup?.created_by_details?.first_name || 
-    currentLead?.assigned_executive_details?.full_name || 
-    currentLead?.assigned_executive_details?.first_name || 
+  const assignedExecutiveName =
+    resolveExecutiveName(currentLead?.assigned_executive_details) ||
+    (currentLead?.assigned_executive_name || "").trim();
+
+  const lastFollowupOwner =
+    resolveExecutiveName(latestFollowup?.created_by_details) ||
+    assignedExecutiveName ||
+    resolveExecutiveName(currentLead?.created_by_details) ||
     "Assigned Executive";
 
   const nextFollowupDate = currentLead?.followup_date || latestFollowup?.next_followup_date;
@@ -210,10 +226,10 @@ export default function FollowupHistoryView({
   const currentOutcome = currentLead?.pipeline_stage_display || 
     (currentLead?.pipeline_stage ? currentLead.pipeline_stage.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase()) : "New Lead");
 
-  const leadOwnerName = currentLead?.assigned_executive_details?.full_name || 
-    currentLead?.assigned_executive_details?.first_name || 
-    currentLead?.created_by_details?.full_name || 
-    "Neha Kulkarni";
+  const leadOwnerName =
+    assignedExecutiveName ||
+    resolveExecutiveName(currentLead?.created_by_details) ||
+    "Unassigned";
 
   // Mode label helper
   const getModeLabel = (mode) => {

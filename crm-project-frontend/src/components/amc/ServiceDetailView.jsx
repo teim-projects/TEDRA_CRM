@@ -42,6 +42,7 @@ import UploadAttachmentModal from "../technician/UploadAttachmentModal";
 import CompleteVisitModal from "../technician/CompleteVisitModal";
 import IssueStockModal from "../inventory/IssueStockModal";
 import GeoLocationBadge from "../common/GeoLocationBadge";
+import { calculateProductItemsTotal, computeTaxSummary } from "../common/ProductPricingEditor";
 import ProductsPricingCard from "../common/ProductsPricingCard";
 import { navigateToLocation, getGoogleMapsPinUrl, getCurrentCoordinates } from "../../utils/navigation";
 import { isServiceDue, formatDisplayDate, isAmcVisitRecord } from "../../utils/serviceDateUtils";
@@ -119,10 +120,21 @@ export default function ServiceDetailView({
   }, [BASE_API, token]);
 
   const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+    const { taxAmount, totalWithTax } = computeTaxSummary(
+      cleanItems,
+      Boolean(
+        currentService?.has_extra_tax ||
+          currentService?.tax_type ||
+          Number(currentService?.tax_value || 0) > 0
+      ),
+      currentService?.tax_mode || "percentage",
+      currentService?.tax_value || 0
+    );
+    const finalServiceCost = totalAmount > 0 ? totalWithTax : currentService?.service_cost;
     const payload = {
       product_items: cleanItems,
       equipment: cleanItems.map((it) => it.name).join(", "),
-      ...(totalAmount > 0 ? { service_cost: totalAmount } : {}),
+      ...(totalAmount > 0 ? { service_cost: finalServiceCost, tax_amount: taxAmount } : {}),
     };
     const res = await fetch(`${BASE_API}/amc/services/${currentService.id}/`, {
       method: "PATCH",
@@ -548,9 +560,37 @@ export default function ServiceDetailView({
   const primaryTechName = primaryTech ? getTechName(primaryTech) : null;
   const _primaryTechInitials = primaryTech ? getTechInitials(primaryTech) : "T";
 
-  const serviceCost = parseFloat(currentService.service_cost || 2500);
-  const taxes = Math.round(serviceCost * 0.18);
-  const totalPayable = serviceCost + taxes;
+  const resolvedProductItems =
+    Array.isArray(currentService.product_items) && currentService.product_items.length > 0
+      ? currentService.product_items
+      : isVisit
+        ? currentService.amc_contract_details?.product_items || []
+        : [];
+  const serviceProductsTotal = calculateProductItemsTotal(resolvedProductItems);
+  const rawServiceCost = parseFloat(currentService.service_cost || 0);
+  const taxSource = isVisit
+    ? currentService.amc_contract_details || currentService
+    : currentService;
+  const hasConfiguredTax = Boolean(
+    taxSource?.has_extra_tax ||
+      taxSource?.tax_type ||
+      Number(taxSource?.tax_value || 0) > 0 ||
+      Number(taxSource?.tax_amount || 0) > 0
+  );
+  const { taxAmount: computedConfiguredTax } = computeTaxSummary(
+    serviceProductsTotal > 0 ? serviceProductsTotal : rawServiceCost,
+    hasConfiguredTax,
+    taxSource?.tax_mode || "percentage",
+    taxSource?.tax_value || 0
+  );
+  const taxes = hasConfiguredTax
+    ? Number(taxSource?.tax_amount || 0) > 0 && serviceProductsTotal === 0 && rawServiceCost === 0
+      ? Number(taxSource.tax_amount)
+      : computedConfiguredTax
+    : 0;
+  const serviceCost = serviceProductsTotal > 0 ? serviceProductsTotal : rawServiceCost;
+  const totalPayable = Math.round((serviceCost + taxes) * 100) / 100;
+  const effectiveAmcType = taxSource?.amc_type || currentService?.amc_type;
 
   const completedTasksCount = tasks.filter((t) => t.completed).length;
   const taskProgressPercent = Math.round((completedTasksCount / Math.max(1, tasks.length)) * 100);
@@ -2477,14 +2517,7 @@ export default function ServiceDetailView({
 
             <ProductsPricingCard
               title="Products & Pricing"
-              productItems={
-                Array.isArray(currentService.product_items) &&
-                currentService.product_items.length > 0
-                  ? currentService.product_items
-                  : isVisit
-                    ? currentService.amc_contract_details?.product_items || []
-                    : []
-              }
+              productItems={resolvedProductItems}
               fallbackNames={
                 currentService.equipment ||
                 currentService.amc_contract_details?.product ||
@@ -2494,14 +2527,35 @@ export default function ServiceDetailView({
               canEdit={canEdit && !isVisit}
               onSave={handleSaveProductPricing}
               valueLabel="Products Total"
+              taxInfo={{
+                amc_type: effectiveAmcType,
+                has_extra_tax: taxSource?.has_extra_tax,
+                tax_type: taxSource?.tax_type,
+                tax_mode: taxSource?.tax_mode,
+                tax_value: taxSource?.tax_value,
+                tax_amount: taxSource?.tax_amount,
+              }}
             />
 
             {/* BOX 2: Payment (From Figma Screenshot) */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                <h2 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight">
-                  Payment
-                </h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xs sm:text-[13px] font-bold text-slate-900 leading-tight">
+                    Payment
+                  </h2>
+                  {effectiveAmcType && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase ${
+                        effectiveAmcType === "non_comprehensive"
+                          ? "bg-amber-50 text-amber-700 border-amber-200/70"
+                          : "bg-sky-50 text-sky-700 border-sky-200/70"
+                      }`}
+                    >
+                      {effectiveAmcType === "non_comprehensive" ? "Non-Comprehensive" : "Comprehensive"}
+                    </span>
+                  )}
+                </div>
                 <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 uppercase">
                   Paid
                 </span>
@@ -2509,23 +2563,33 @@ export default function ServiceDetailView({
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between text-slate-600">
-                  <span>Service charge</span>
+                  <span>{serviceProductsTotal > 0 ? "Products subtotal" : "Service charge"}</span>
                   <span className="font-semibold text-slate-900">
-                    ₹{serviceCost.toLocaleString("en-IN")}
+                    ₹{serviceCost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-slate-600">
-                  <span>Taxes & GST (18%)</span>
+                  <span>
+                    {hasConfiguredTax
+                      ? `${taxSource?.tax_type || "Extra Tax"}${
+                          taxSource?.tax_mode === "fixed"
+                            ? " (Fixed)"
+                            : ` (${parseFloat(taxSource?.tax_value || 0)}%)`
+                        }`
+                      : "Extra Taxes"}
+                  </span>
                   <span className="font-semibold text-slate-900">
-                    ₹{taxes.toLocaleString("en-IN")}
+                    {hasConfiguredTax
+                      ? `₹${taxes.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                      : "None (₹0)"}
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-900">Total payable</span>
                   <span className="font-bold text-slate-900 text-sm">
-                    ₹{totalPayable.toLocaleString("en-IN")}
+                    ₹{totalPayable.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>

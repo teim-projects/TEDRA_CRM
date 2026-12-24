@@ -69,6 +69,42 @@ class AMCContract(models.Model):
         default=AMCType.COMPREHENSIVE,
         verbose_name="AMC Type"
     )
+    has_extra_tax = models.BooleanField(
+        default=False,
+        verbose_name="Add Extra Taxes"
+    )
+    show_price_breakdown = models.BooleanField(
+        default=False,
+        verbose_name="Show Product Price Breakdown"
+    )
+    tax_type = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        verbose_name="Tax Type"
+    )
+    tax_mode = models.CharField(
+        max_length=20,
+        blank=True,
+        default='percentage',
+        verbose_name="Tax Mode"
+    )
+    tax_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Tax Rate / Amount"
+    )
+    tax_amount = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Calculated Tax Amount"
+    )
     # Synced header fields from current active cycle
     start_date = models.DateField(blank=True, null=True, verbose_name="Start Date")
     end_date = models.DateField(blank=True, null=True, verbose_name="End Date")
@@ -420,6 +456,44 @@ class AMCService(models.Model):
     )
     equipment = models.CharField(max_length=255, blank=True, null=True, verbose_name="Equipment / Machine Name")
     product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
+    amc_type = models.CharField(
+        max_length=50,
+        choices=AMCType.choices,
+        default=AMCType.COMPREHENSIVE,
+        verbose_name="Coverage Type"
+    )
+    has_extra_tax = models.BooleanField(
+        default=False,
+        verbose_name="Add Extra Taxes"
+    )
+    tax_type = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        verbose_name="Tax Type"
+    )
+    tax_mode = models.CharField(
+        max_length=20,
+        blank=True,
+        default='percentage',
+        verbose_name="Tax Mode"
+    )
+    tax_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Tax Rate / Amount"
+    )
+    tax_amount = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Calculated Tax Amount"
+    )
     serial_number = models.CharField(max_length=100, blank=True, null=True, verbose_name="Serial Number")
     service_type = models.CharField(
         max_length=50,

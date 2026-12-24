@@ -43,6 +43,35 @@ export const calculateProductItemsTotal = (items = []) => {
   return Math.round(total * 100) / 100;
 };
 
+export const computeTaxSummary = (
+  itemsOrBase,
+  hasExtraTax,
+  taxMode = "percentage",
+  taxValRaw = 0,
+  fallbackBase = 0
+) => {
+  const productsTotal = Array.isArray(itemsOrBase)
+    ? calculateProductItemsTotal(itemsOrBase)
+    : 0;
+  const baseAmount =
+    productsTotal > 0
+      ? productsTotal
+      : Math.max(
+          0,
+          Array.isArray(itemsOrBase) ? toNumber(fallbackBase, 0) : toNumber(itemsOrBase, 0)
+        );
+  if (!hasExtraTax) {
+    return { productsTotal, baseAmount, taxAmount: 0, totalWithTax: baseAmount };
+  }
+  const taxVal = Math.max(0, toNumber(taxValRaw, 0));
+  const taxAmount =
+    taxMode === "fixed"
+      ? Math.round(taxVal * 100) / 100
+      : Math.round(((baseAmount * taxVal) / 100) * 100) / 100;
+  const totalWithTax = Math.round((baseAmount + taxAmount) * 100) / 100;
+  return { productsTotal, baseAmount, taxAmount, totalWithTax };
+};
+
 export const sanitizeProductItemsForPayload = (items = []) => {
   if (!Array.isArray(items)) return [];
   return items

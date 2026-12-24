@@ -5,7 +5,10 @@ import Select from "react-select";
 import Swal from "sweetalert2";
 import LocationPickerModal from "../common/LocationPickerModal";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
+import ExtraTaxSection from "../common/ExtraTaxSection";
 import ProductPricingEditor, {
+  calculateProductItemsTotal,
+  computeTaxSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
 } from "../common/ProductPricingEditor";
@@ -33,6 +36,11 @@ export default function AddServiceForm({
     amc_contract: "",
     equipment: "",
     serial_number: "",
+    amc_type: "comprehensive",
+    has_extra_tax: false,
+    tax_type: "",
+    tax_mode: "percentage",
+    tax_value: "",
     service_type: "breakdown",
     service_date: new Date().toISOString().split("T")[0],
     completion_date: "",
@@ -137,6 +145,21 @@ export default function AddServiceForm({
         amc_contract: service.amc_contract || service.amc_contract_details?.id || "",
         equipment: service.equipment || service.project_details?.project_name || service.project_details?.product || "",
         serial_number: service.serial_number || service.project_details?.project_code || "",
+        amc_type: service.amc_type || "comprehensive",
+        has_extra_tax: Boolean(
+          service.has_extra_tax ||
+            service.tax_type ||
+            Number(service.tax_value || 0) > 0 ||
+            Number(service.tax_amount || 0) > 0
+        ),
+        tax_type: service.tax_type || "",
+        tax_mode: service.tax_mode || "percentage",
+        tax_value:
+          service.tax_value !== undefined &&
+          service.tax_value !== null &&
+          Number(service.tax_value) > 0
+            ? String(service.tax_value)
+            : "",
         service_type: service.service_type || "breakdown",
         service_date: service.service_date || new Date().toISOString().split("T")[0],
         completion_date: service.completion_date || "",
@@ -211,6 +234,11 @@ export default function AddServiceForm({
           effectiveInitialAmc?.product ||
           "",
         serial_number: initialProject?.project_code || effectiveInitialAmc?.contract_id || "",
+        amc_type: effectiveInitialAmc?.amc_type || "comprehensive",
+        has_extra_tax: false,
+        tax_type: "",
+        tax_mode: "percentage",
+        tax_value: "",
         service_type: "breakdown",
         service_date: new Date().toISOString().split("T")[0],
         completion_date: "",
@@ -249,6 +277,11 @@ export default function AddServiceForm({
         amc_contract: "",
         equipment: "",
         serial_number: "",
+        amc_type: "comprehensive",
+        has_extra_tax: false,
+        tax_type: "",
+        tax_mode: "percentage",
+        tax_value: "",
         service_type: "breakdown",
         service_date: new Date().toISOString().split("T")[0],
         completion_date: "",
@@ -293,9 +326,23 @@ export default function AddServiceForm({
   }, [open, formData.customer, customers, BASE_API, token]);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name, type, checked, value } = e.target;
+    const nextVal = type === "checkbox" ? checked : value;
     setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
+      const updated = { ...prev, [name]: nextVal };
+
+      if (name === "has_extra_tax" || name === "tax_mode" || name === "tax_value") {
+        const productsTotal = calculateProductItemsTotal(productItems);
+        if (productsTotal > 0) {
+          const { totalWithTax } = computeTaxSummary(
+            productItems,
+            updated.has_extra_tax,
+            updated.tax_mode,
+            updated.tax_value
+          );
+          updated.service_cost = String(totalWithTax);
+        }
+      }
 
       // When site changes, auto-populate address, contact person, and phone
       if (name === "site" && value) {
@@ -387,11 +434,20 @@ export default function AddServiceForm({
   const handleProductItemsChange = (nextItems, nextTotal) => {
     setProductItems(nextItems);
     const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
-    setFormData((prev) => ({
-      ...prev,
-      equipment: names || prev.equipment,
-      service_cost: nextTotal > 0 ? String(nextTotal) : prev.service_cost,
-    }));
+    setFormData((prev) => {
+      const { taxAmount, totalWithTax } = computeTaxSummary(
+        nextItems,
+        prev.has_extra_tax,
+        prev.tax_mode,
+        prev.tax_value
+      );
+      return {
+        ...prev,
+        equipment: names || prev.equipment,
+        service_cost:
+          nextTotal > 0 || taxAmount > 0 ? String(totalWithTax) : prev.service_cost,
+      };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -447,12 +503,25 @@ export default function AddServiceForm({
     try {
       const cleanItems = sanitizeProductItemsForPayload(productItems);
       const itemNames = cleanItems.map((it) => it.name).filter(Boolean).join(", ");
+      const { taxAmount } = computeTaxSummary(
+        cleanItems,
+        formData.has_extra_tax,
+        formData.tax_mode,
+        formData.tax_value,
+        formData.service_cost
+      );
       const payload = {
         customer: Number(formData.customer),
         site: formData.site ? Number(formData.site) : null,
         project: formData.project ? Number(formData.project) : null,
         service_category: "single_service",
         amc_contract: formData.amc_contract ? Number(formData.amc_contract) : null,
+        amc_type: formData.amc_type || "comprehensive",
+        has_extra_tax: Boolean(formData.has_extra_tax),
+        tax_type: formData.has_extra_tax ? (formData.tax_type || "").trim() : "",
+        tax_mode: formData.has_extra_tax ? formData.tax_mode || "percentage" : "percentage",
+        tax_value: formData.has_extra_tax ? Math.max(0, parseFloat(formData.tax_value) || 0) : 0,
+        tax_amount: formData.has_extra_tax ? taxAmount : 0,
         service_type: formData.service_type,
         service_date: formData.service_date,
         completion_date: formData.completion_date || null,
@@ -785,6 +854,9 @@ export default function AddServiceForm({
                         if (!prev.service_address && amcObj.site_address) {
                           updated.service_address = amcObj.site_address;
                         }
+                        if (!service && amcObj.amc_type) {
+                          updated.amc_type = amcObj.amc_type;
+                        }
                       }
                       return updated;
                     });
@@ -811,6 +883,36 @@ export default function AddServiceForm({
                   label="Products & Pricing"
                 />
               </div>
+
+              {/* Coverage Type (Comprehensive / Non-Comprehensive) */}
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Coverage Type
+                </label>
+                <select
+                  name="amc_type"
+                  value={formData.amc_type}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px] cursor-pointer"
+                >
+                  <option value="comprehensive">Comprehensive</option>
+                  <option value="non_comprehensive">Non-Comprehensive</option>
+                </select>
+              </div>
+
+              {/* Extra Taxes Option */}
+              <ExtraTaxSection
+                amcType={formData.amc_type}
+                hasExtraTax={formData.has_extra_tax}
+                taxType={formData.tax_type}
+                taxMode={formData.tax_mode}
+                taxValue={formData.tax_value}
+                productItems={productItems}
+                fallbackBase={formData.service_cost}
+                onChange={handleChange}
+                entityLabel="Service"
+                datalistId="service-tax-type-suggestions"
+              />
 
               {/* Equipment / Machine Name */}
               <div className="space-y-1">

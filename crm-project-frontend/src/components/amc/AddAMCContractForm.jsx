@@ -6,7 +6,10 @@ import { MapPin, ExternalLink } from "lucide-react";
 import { useUserRole } from "../../hooks/useAuth";
 import LocationPickerModal from "../common/LocationPickerModal";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
+import ExtraTaxSection from "../common/ExtraTaxSection";
 import ProductPricingEditor, {
+  calculateProductItemsTotal,
+  computeTaxSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
 } from "../common/ProductPricingEditor";
@@ -69,6 +72,11 @@ export default function AddAMCContractForm({
     site: "",
     product: "",
     amc_type: "comprehensive",
+    has_extra_tax: false,
+    show_price_breakdown: false,
+    tax_type: "",
+    tax_mode: "percentage",
+    tax_value: "",
     start_date: "",
     end_date: "",
     annual_value: "0",
@@ -204,6 +212,21 @@ export default function AddAMCContractForm({
         site: siteIdVal,
         product: amcContract.product || "",
         amc_type: amcContract.amc_type || "comprehensive",
+        has_extra_tax: Boolean(
+          amcContract.has_extra_tax ||
+            amcContract.tax_type ||
+            Number(amcContract.tax_value || 0) > 0 ||
+            Number(amcContract.tax_amount || 0) > 0
+        ),
+        show_price_breakdown: Boolean(amcContract.show_price_breakdown),
+        tax_type: amcContract.tax_type || "",
+        tax_mode: amcContract.tax_mode || "percentage",
+        tax_value:
+          amcContract.tax_value !== undefined &&
+          amcContract.tax_value !== null &&
+          Number(amcContract.tax_value) > 0
+            ? String(amcContract.tax_value)
+            : "",
         start_date: amcContract.start_date || "",
         end_date: amcContract.end_date || "",
         annual_value: amcContract.annual_value ? String(amcContract.annual_value) : "0",
@@ -297,6 +320,11 @@ export default function AddAMCContractForm({
         site: projSiteVal,
         product: prodName,
         amc_type: "comprehensive",
+        has_extra_tax: false,
+        show_price_breakdown: false,
+        tax_type: "",
+        tax_mode: "percentage",
+        tax_value: "",
         start_date: initialProject.amc_start_date || initialProject.start_date || "",
         end_date: initialProject.amc_end_date || "",
         annual_value: initialProject.project_value ? String(initialProject.project_value) : "0",
@@ -338,6 +366,11 @@ export default function AddAMCContractForm({
         site: "",
         product: firstProd || "",
         amc_type: "comprehensive",
+        has_extra_tax: false,
+        show_price_breakdown: false,
+        tax_type: "",
+        tax_mode: "percentage",
+        tax_value: "",
         start_date: initialCustomer.amc_start_date || "",
         end_date: initialCustomer.amc_end_date || "",
         annual_value: initialCustomer.project_value ? String(initialCustomer.project_value) : "0",
@@ -371,6 +404,11 @@ export default function AddAMCContractForm({
         site: "",
         product: "",
         amc_type: "comprehensive",
+        has_extra_tax: false,
+        show_price_breakdown: false,
+        tax_type: "",
+        tax_mode: "percentage",
+        tax_value: "",
         start_date: "",
         end_date: "",
         annual_value: "0",
@@ -386,9 +424,10 @@ export default function AddAMCContractForm({
   }, [open, amcContract, initialProject, initialCustomer, isAdmin, userInfo, products]);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name, type, checked, value } = e.target;
+    const nextVal = type === "checkbox" ? checked : value;
 
-    if (name === "customer" && value) {
+    if (name === "customer" && nextVal) {
       const foundCust = customers.find((c) => String(c.id) === String(value));
       if (foundCust) {
         setFormData((prev) => ({
@@ -424,7 +463,25 @@ export default function AddAMCContractForm({
       }
     }
 
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => {
+      const updated = { ...prev, [name]: nextVal };
+      if (name === "has_extra_tax" || name === "tax_mode" || name === "tax_value") {
+        const productsTotal = calculateProductItemsTotal(productItems);
+        const effHasTax = Boolean(updated.has_extra_tax);
+        const effMode = updated.tax_mode || "percentage";
+        const effTaxVal = Math.max(0, parseFloat(updated.tax_value) || 0);
+        const taxAmt = effHasTax
+          ? effMode === "fixed"
+            ? effTaxVal
+            : Math.round(((productsTotal * effTaxVal) / 100) * 100) / 100
+          : 0;
+        const nextTotal = Math.round((productsTotal + taxAmt) * 100) / 100;
+        if (productsTotal > 0 || taxAmt > 0) {
+          updated.annual_value = String(nextTotal);
+        }
+      }
+      return updated;
+    });
   };
 
   const handleSiteChange = (e) => {
@@ -491,11 +548,20 @@ export default function AddAMCContractForm({
   const handleProductItemsChange = (nextItems, nextTotal) => {
     setProductItems(nextItems);
     const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
-    setFormData((prev) => ({
-      ...prev,
-      product: names,
-      annual_value: nextTotal > 0 ? String(nextTotal) : prev.annual_value,
-    }));
+    setFormData((prev) => {
+      const { taxAmount, totalWithTax } = computeTaxSummary(
+        nextItems,
+        prev.has_extra_tax,
+        prev.tax_mode,
+        prev.tax_value
+      );
+      return {
+        ...prev,
+        product: names,
+        annual_value:
+          nextTotal > 0 || taxAmount > 0 ? String(totalWithTax) : prev.annual_value,
+      };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -545,6 +611,13 @@ export default function AddAMCContractForm({
         finalProduct = "";
       }
 
+      const { taxAmount } = computeTaxSummary(
+        cleanItems,
+        formData.has_extra_tax,
+        formData.tax_mode,
+        formData.tax_value
+      );
+
       const payload = {
         customer: custId,
         site: formData.site ? parseInt(formData.site, 10) : null,
@@ -552,6 +625,12 @@ export default function AddAMCContractForm({
         product: finalProduct,
         product_items: cleanItems,
         amc_type: formData.amc_type,
+        has_extra_tax: Boolean(formData.has_extra_tax),
+        show_price_breakdown: Boolean(formData.show_price_breakdown),
+        tax_type: formData.has_extra_tax ? (formData.tax_type || "").trim() : "",
+        tax_mode: formData.has_extra_tax ? formData.tax_mode || "percentage" : "percentage",
+        tax_value: formData.has_extra_tax ? Math.max(0, parseFloat(formData.tax_value) || 0) : 0,
+        tax_amount: formData.has_extra_tax ? taxAmount : 0,
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
         annual_value: formData.annual_value ? parseFloat(formData.annual_value) : 0.0,
@@ -787,6 +866,29 @@ export default function AddAMCContractForm({
                   label="Products & Pricing"
                   required
                 />
+
+                {/* PDF Product Price Breakdown Option */}
+                <div className="mt-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      name="show_price_breakdown"
+                      checked={Boolean(formData.show_price_breakdown)}
+                      onChange={handleChange}
+                      className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    />
+                    <div>
+                      <span className="block text-xs font-bold text-slate-800">
+                        Show Product Price Breakdown (in AMC PDF)
+                      </span>
+                      <span className="block text-[11px] text-slate-500">
+                        {formData.show_price_breakdown
+                          ? "Checked: AMC PDF will show individual per-product prices along with the Total Price."
+                          : "Unchecked: AMC PDF will show only the combined Total Price across products (individual product prices hidden)."}
+                      </span>
+                    </div>
+                  </label>
+                </div>
               </div>
 
               {/* AMC Type */}
@@ -807,6 +909,19 @@ export default function AddAMCContractForm({
                   ))}
                 </select>
               </div>
+
+              {/* Extra Taxes Option (Applies to Comprehensive & Non-Comprehensive AMCs) */}
+              <ExtraTaxSection
+                amcType={formData.amc_type}
+                hasExtraTax={formData.has_extra_tax}
+                taxType={formData.tax_type}
+                taxMode={formData.tax_mode}
+                taxValue={formData.tax_value}
+                productItems={productItems}
+                onChange={handleChange}
+                entityLabel="AMC"
+                datalistId="amc-tax-type-suggestions"
+              />
 
               {/* Start Date */}
               <div className="space-y-1">
