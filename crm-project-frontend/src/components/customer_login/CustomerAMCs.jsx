@@ -210,6 +210,14 @@ export default function CustomerAMCs() {
             fallbackNames={selectedAmc.product}
             canEdit={false}
             valueLabel="Contract Products Total"
+            taxInfo={{
+              amc_type: selectedAmc.amc_type,
+              has_extra_tax: selectedAmc.has_extra_tax,
+              tax_type: selectedAmc.tax_type,
+              tax_mode: selectedAmc.tax_mode,
+              tax_value: selectedAmc.tax_value,
+              tax_amount: selectedAmc.tax_amount,
+            }}
           />
 
           {/* AMC CYCLES & RENEWALS AT TOP (Click any cycle to switch visit schedule) */}

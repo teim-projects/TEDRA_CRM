@@ -12,7 +12,7 @@ import { useUserRole } from "../../hooks/useAuth";
 import { exportToExcel, formatExcelDate } from "../../utils/excelExport";
 
 export default function FollowUp() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const BASE_API = import.meta.env.VITE_BASE_API_URL ?? "http://127.0.0.1:8000";
   const API_URL = `${BASE_API}/lead/lead/`;
   const FOLLOWUP_API_URL = `${BASE_API}/lead/lead-followups/`;
@@ -388,7 +388,8 @@ export default function FollowUp() {
           </div>
         ),
         render: (r) => {
-          const name = r.assigned_executive_details?.full_name || r.assigned_executive_details?.first_name || (r.assigned_executive ? String(r.assigned_executive) : "");
+          const execFull = `${r.assigned_executive_details?.first_name || ""} ${r.assigned_executive_details?.last_name || ""}`.trim();
+          const name = r.assigned_executive_details?.full_name?.trim() || execFull || r.assigned_executive_details?.username || r.assigned_executive_details?.email || (r.assigned_executive ? String(r.assigned_executive) : "");
           const email = r.assigned_executive_details?.email || "";
           const tooltip = name && email ? `${name} (${email})` : name || email || "-";
           return (
@@ -528,7 +529,7 @@ export default function FollowUp() {
       "Total Follow-ups": r.followup_count || 0,
       "Status": r.status === 'close_win' ? 'Close Win' : r.status === 'close_loss' ? 'Close Loss' : r.status === 'closed' ? 'Closed' : r.status === 'in_process' ? 'In Process' : 'Open',
       "Pipeline Stage": r.pipeline_stage || "-",
-      "Assigned Executive": r.assigned_executive_details?.full_name || r.assigned_executive_details?.first_name || (r.assigned_executive ? String(r.assigned_executive) : "-"),
+      "Assigned Executive": r.assigned_executive_details?.full_name?.trim() || `${r.assigned_executive_details?.first_name || ""} ${r.assigned_executive_details?.last_name || ""}`.trim() || r.assigned_executive_details?.username || r.assigned_executive_details?.email || (r.assigned_executive ? String(r.assigned_executive) : "-"),
     }));
 
     exportToExcel({

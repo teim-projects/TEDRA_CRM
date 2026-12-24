@@ -33,6 +33,7 @@ const ProductsPricingCard = ({
   valueLabel = "Products Total",
   showDlp = false,
   defaultDlpStartDate = "",
+  taxInfo = null,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [draftItems, setDraftItems] = useState([]);
@@ -45,6 +46,23 @@ const ProductsPricingCard = ({
     catalogProducts
   );
   const grandTotal = calculateProductItemsTotal(displayItems);
+
+  const hasNonComprehensiveTax =
+    Boolean(taxInfo?.has_extra_tax) ||
+    Boolean(taxInfo?.tax_type) ||
+    Number(taxInfo?.tax_value || 0) > 0 ||
+    Number(taxInfo?.tax_amount || 0) > 0;
+
+  const computedTaxAmount = hasNonComprehensiveTax
+    ? taxInfo?.tax_mode === "fixed"
+      ? Math.max(0, Number(taxInfo?.tax_value || 0))
+      : Math.round(((grandTotal * Math.max(0, Number(taxInfo?.tax_value || 0))) / 100) * 100) / 100
+    : 0;
+  const finalTaxAmount =
+    hasNonComprehensiveTax && grandTotal === 0 && Number(taxInfo?.tax_amount || 0) > 0
+      ? Number(taxInfo.tax_amount)
+      : computedTaxAmount;
+  const totalWithTax = Math.round((grandTotal + finalTaxAmount) * 100) / 100;
 
   useEffect(() => {
     if (isModalOpen) {
@@ -145,11 +163,35 @@ const ProductsPricingCard = ({
                 );
               })}
 
-              <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 text-xs">
-                <span className="font-medium text-slate-500">{valueLabel}</span>
-                <span className="font-bold text-slate-900">
-                  {formatCurrency(grandTotal)}
-                </span>
+              <div className="pt-2 mt-2 border-t border-slate-100 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-slate-500">{valueLabel}</span>
+                  <span className="font-bold text-slate-900">
+                    {formatCurrency(grandTotal)}
+                  </span>
+                </div>
+                {hasNonComprehensiveTax && (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] text-amber-700">
+                      <span>
+                        Tax ({taxInfo?.tax_type || "Tax"}
+                        {taxInfo?.tax_mode === "fixed"
+                          ? " Fixed"
+                          : ` ${Number(taxInfo?.tax_value || 0)}%`}
+                        )
+                      </span>
+                      <span className="font-semibold">
+                        + {formatCurrency(finalTaxAmount)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+                      <span className="font-bold text-slate-800">Total (incl. Tax)</span>
+                      <span className="font-bold text-emerald-700">
+                        {formatCurrency(totalWithTax)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}
