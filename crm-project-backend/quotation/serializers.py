@@ -20,7 +20,7 @@ class TermsConditionsSerializer(serializers.ModelSerializer):
         model = TermsConditions
         fields = [
             'id', 'name', 'description', 'table_data', 'category', 'category_name',
-            'is_default', 'is_active', 'sort_order', 'created_at', 'updated_at'
+            'is_default', 'is_default_amc', 'is_active', 'sort_order', 'created_at', 'updated_at'
         ]
         read_only_fields = ['created_at', 'updated_at']
 
@@ -47,7 +47,7 @@ class TermCategoryCreateSerializer(serializers.ModelSerializer):
 class TermsConditionsCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = TermsConditions
-        fields = ['id', 'name', 'description', 'table_data', 'category', 'is_default', 'is_active', 'sort_order']
+        fields = ['id', 'name', 'description', 'table_data', 'category', 'is_default', 'is_default_amc', 'is_active', 'sort_order']
 
 
 class BillingDetailSerializer(serializers.ModelSerializer):

@@ -20,6 +20,7 @@ import {
   MdOutlineChatBubbleOutline,
   MdOutlineRemoveRedEye,
   MdHistory,
+  MdPrint,
 } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
@@ -1359,11 +1360,45 @@ export default function AMCDetailView({
                             <button
                               type="button"
                               onClick={() => setViewingCycleVisits({ cycle: c, amc })}
-                              className="px-2 py-0.5 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                              className="p-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               title={`View Visits for Cycle #${c.cycle_number}`}
                             >
-                              <MdOutlineRemoveRedEye size={12} />
-                              <span>Visits</span>
+                              <MdOutlineRemoveRedEye size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const viewWindow = window.open("", "_blank");
+                                if (viewWindow) {
+                                  viewWindow.document.open();
+                                  viewWindow.document.write(
+                                    '<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:system-ui,sans-serif;background:#f8fafc;color:#334155;">Loading AMC contract...</body></html>'
+                                  );
+                                  viewWindow.document.close();
+                                }
+                                try {
+                                  const cleanApi = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+                                  const res = await fetch(`${cleanApi}/lead/amc/contracts/${amc.id}/html/?cycle_id=${c.id}`, {
+                                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                  });
+                                  if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to load AMC view`);
+                                  const htmlContent = await res.text();
+                                  if (viewWindow && !viewWindow.closed) {
+                                    viewWindow.document.open();
+                                    viewWindow.document.write(htmlContent);
+                                    viewWindow.document.close();
+                                  } else {
+                                    window.open(URL.createObjectURL(new Blob([htmlContent], { type: "text/html" })), "_blank");
+                                  }
+                                } catch (err) {
+                                  if (viewWindow && !viewWindow.closed) viewWindow.close();
+                                  Swal.fire({ icon: "error", title: "Error", text: err.message || "Failed to open AMC preview" });
+                                }
+                              }}
+                              className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                              title={`Preview / Print PDF for Cycle #${c.cycle_number}`}
+                            >
+                              <MdPrint size={13} />
                             </button>
                           </div>
                         </div>

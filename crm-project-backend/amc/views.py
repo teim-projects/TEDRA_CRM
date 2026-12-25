@@ -7,10 +7,12 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.db import transaction
+from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models import Q
 from api.permissions import is_admin_or_subadmin, can_view_all_module_records
+from .utils.pdf_generator import generate_amc_pdf, render_amc_html
 from .models import AMCContract, AMCStatus, AMCCycle, AMCService, AMCVisit, ServiceCategory, ServiceStatus, ServiceAttachment
 from .serializers import (
     AMCContractSerializer,
@@ -220,6 +222,36 @@ class AMCContractViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(amc)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='html')
+    def html(self, request, pk=None):
+        """Render standalone HTML preview for an AMC contract"""
+        amc = self.get_object()
+        cycle_id = request.query_params.get('cycle_id')
+        try:
+            html_content = render_amc_html(amc, cycle_id=cycle_id)
+            return HttpResponse(html_content, content_type='text/html')
+        except Exception as e:
+            return HttpResponse(f"Error rendering AMC HTML: {e}", status=500)
+
+    @action(detail=True, methods=['get'], url_path='pdf')
+    def pdf(self, request, pk=None):
+        """Generate and stream AMC contract PDF"""
+        amc = self.get_object()
+        cycle_id = request.query_params.get('cycle_id')
+        try:
+            pdf_bytes = generate_amc_pdf(amc, cycle_id=cycle_id)
+            disposition = request.query_params.get('disposition', 'inline')
+            response = HttpResponse(pdf_bytes, content_type='application/pdf')
+            filename = f"AMC_{amc.contract_id or amc.id}.pdf"
+            response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+            return response
+        except Exception:
+            try:
+                html_content = render_amc_html(amc, cycle_id=cycle_id)
+                return HttpResponse(html_content, content_type='text/html')
+            except Exception as html_err:
+                return HttpResponse(f"Error generating AMC PDF: {html_err}", status=500)
 
 
 class AMCServiceViewSet(viewsets.ModelViewSet):

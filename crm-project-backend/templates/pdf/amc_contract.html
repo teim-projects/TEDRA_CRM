@@ -1,0 +1,768 @@
+{% load static %}
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>AMC Agreement {{ amc.contract_id }} - Tedra Automotive Solutions Pvt. Ltd.</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 8mm 12mm 8mm 12mm;
+        }
+
+        {% if not is_html_preview %}
+        @page terms_page {
+            size: A4 portrait;
+            margin: 26mm 12mm 18mm 12mm;
+            @top-center {
+                content: element(termsHeader);
+                width: 100%;
+                vertical-align: bottom;
+                padding-bottom: 2mm;
+            }
+            @bottom-center {
+                content: element(termsFooter);
+                width: 100%;
+                vertical-align: top;
+                padding-top: 2mm;
+            }
+        }
+
+        .terms-running-header {
+            position: running(termsHeader);
+            width: 100%;
+        }
+
+        .terms-running-footer {
+            position: running(termsFooter);
+            width: 100%;
+        }
+
+        .amc-terms-pages {
+            page: terms_page;
+        }
+        {% endif %}
+
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        body {
+            font-family: "Century Gothic", "Segoe UI", Arial, Helvetica, sans-serif;
+            font-size: 14px;
+            line-height: 1.55;
+            color: #111827;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 0;
+        }
+
+        {% if is_html_preview %}
+
+        body {
+            background-color: #f1f5f9;
+            padding: 20px 12px 40px 12px;
+        }
+
+        .preview-toolbar {
+            max-width: 210mm;
+            margin: 0 auto 12px auto;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .preview-btn {
+            background-color: #0284c7;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            padding: 7px 14px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .preview-btn:hover {
+            background-color: #0369a1;
+        }
+
+        .amc-page {
+            max-width: 210mm;
+            min-height: 277mm;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 8mm 12mm 8mm 12mm;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.14);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        @media print {
+            body {
+                background-color: #ffffff;
+                padding: 0;
+            }
+
+            .preview-toolbar {
+                display: none !important;
+            }
+
+            .amc-page {
+                max-width: 100%;
+                min-height: auto;
+                padding: 0;
+                box-shadow: none;
+            }
+
+            .page-break-visual {
+                height: 0;
+                margin: 0;
+                border: none;
+                background: transparent;
+                page-break-before: always;
+                break-before: page;
+            }
+        }
+
+        .page-break-visual {
+            height: 18px;
+            max-width: 210mm;
+            margin: 18px auto;
+            background: transparent;
+            page-break-before: always;
+            break-before: page;
+        }
+        {% else %}
+        .amc-page {
+            width: 100%;
+            background: #ffffff;
+        }
+
+        .page-break {
+            page-break-before: always;
+            break-before: page;
+        }
+        {% endif %}
+
+        .top-logo {
+            text-align: right;
+            margin-bottom: 4px;
+        }
+
+        .top-line {
+            border-top: 2px solid #0ea5e9;
+            margin-bottom: 6px;
+        }
+
+        .amc-no-row {
+            font-size: 13.5px;
+            color: #111827;
+            margin-bottom: 10px;
+        }
+
+        .doc-title {
+            text-align: center;
+            font-size: 18px;
+            font-weight: 700;
+            text-decoration: underline;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin: 6px 0 16px 0;
+        }
+
+        .and-row {
+            text-align: center;
+            font-weight: 700;
+            font-size: 14.5px;
+            margin: 12px 0;
+        }
+
+        .section-row {
+            margin-top: 14px;
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .sec-num {
+            width: 34px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .sec-body {
+            flex: 1;
+        }
+
+        .clause-block {
+            margin-left: 34px;
+            margin-top: 8px;
+        }
+
+        .clause-item {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 14px;
+        }
+
+        .clause-letter {
+            width: 26px;
+            flex-shrink: 0;
+        }
+
+        .clause-content {
+            flex: 1;
+            text-align: justify;
+        }
+
+        p {
+            text-align: justify;
+        }
+
+        table.amount-table {
+            width: 72%;
+            margin: 14px auto 16px auto;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        table.amount-table td {
+            border: 1px solid #334155;
+            padding: 5px 12px;
+        }
+
+        .footer-wrap {
+            margin-top: 20px;
+        }
+
+        .footer-address {
+            text-align: center;
+            font-size: 12px;
+            color: #111827;
+            margin-bottom: 6px;
+        }
+
+        .footer-bar {
+            height: 12px;
+            background-color: #1d9bf0;
+            width: 100%;
+        }
+    </style>
+</head>
+
+<body>
+    {% if is_html_preview %}
+    <div class="preview-toolbar">
+        <button class="preview-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    {% endif %}
+
+    <div class="amc-page">
+        <div>
+            <!-- HEADER LOGO + BLUE LINE -->
+            <div class="top-logo">
+                {% if logo_base64 %}
+                <img src="{{ logo_base64 }}" style="height: 54px; width: auto; object-fit: contain;" alt="TEDRA Logo" />
+                {% endif %}
+            </div>
+            <div class="top-line"></div>
+
+            <div class="amc-no-row">
+                AMC NO &ndash; <strong>{{ amc_no_display }}</strong>
+                {% if selected_cycle %}
+                <span style="color: #475569; font-size: 11px;"> (Cycle #{{ selected_cycle.cycle_number }})</span>
+                {% endif %}
+            </div>
+
+            <div class="doc-title">AGREEMENT FOR MAINTENANCE</div>
+
+            <p style="margin: 0 0 10px 0;">
+                Between <strong>TEDRA AUTOMOTIVE SOLUTIONS PVT LTD.</strong>, address: Gat no 649, Moi Nighoje
+                Road, Moi, Pune-410 501, (Hereinafter referred to as TEDRA)
+            </p>
+
+            <div class="and-row">AND</div>
+
+            <div style="margin: 0 0 14px 0;">
+                <div style="font-weight: 700;">{{ customer_name }}</div>
+                {% if customer_address %}
+                <div>{{ customer_address|linebreaksbr }}</div>
+                {% endif %}
+            </div>
+
+            <p style="margin: 0 0 16px 0;">
+                <strong>TEDRA</strong> will maintain EQUIPMENT hereinafter described, subject to and in accordance
+                with the terms and conditions thereof also hereinafter stated.
+            </p>
+
+            <!-- I) EQUIPMENT -->
+            <div class="section-row">
+                <div class="sec-num">I)</div>
+                <div class="sec-body">
+                    <div style="font-weight: 700;">EQUIPMENT &ndash;</div>
+                    {% if product_list|length > 1 %}
+                    <div>System Details:</div>
+                    <div style="margin-top: 2px;">
+                        {% for prod in product_list %}
+                        <div>{{ forloop.counter }}) {{ prod }}</div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div>System Details: {{ product_list.0|default:amc.product|default:"-" }}</div>
+                    {% endif %}
+                    <div style="margin-top: 10px;">Installed at address: {{ site_address|default:"-" }}</div>
+
+                    <div style="font-weight: 700; margin-top: 16px;">TERMS AND CONDITIONS</div>
+                </div>
+            </div>
+
+            <div class="clause-block">
+                <div class="clause-item">
+                    <div class="clause-letter">a)</div>
+                    <div class="clause-content">
+                        <div>PERIOD OF AGREEMENT</div>
+                        <div>
+                            <strong>{{ duration_months_words }} ({{ duration_months }}) {{ duration_months|pluralize:"month,months" }}</strong> from the date:
+                            <strong>{{ start_date|date:"d-m-Y"|default:"________" }}</strong>
+                            to <strong>{{ end_date|date:"d-m-Y"|default:"________" }}</strong>
+                            to be continued thereafter until terminated by either party as set out in Clause VI (a)
+                        </div>
+                    </div>
+                </div>
+
+                <div class="clause-item">
+                    <div class="clause-letter">b)</div>
+                    <div class="clause-content">
+                        <div>CONSIDERATION</div>
+                        <div>
+                            The Maintenance service will be provided in consideration of
+                            {{ amc.get_amc_type_display }} service charges for the year- {{ contract_year_range }}
+                            will be <strong>Rs. {{ total_amount|floatformat:2|intcomma }} /- ({{ total_amount_words }})</strong>.
+                            <strong>Including 18% GST applicable</strong> payable {{ payment_freq_text }} in advance.
+                        </div>
+
+                        <table class="amount-table">
+                            <tr>
+                                <td style="width: 55%;">Basic Amount</td>
+                                <td style="width: 45%;">Rs. {{ basic_amount|floatformat:2|intcomma }}</td>
+                            </tr>
+                            <tr>
+                                <td>GST Amount</td>
+                                <td>Rs. {{ gst_amount|floatformat:2|intcomma }}</td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 700;">Total Amount</td>
+                                <td style="font-weight: 700;">Rs. {{ total_amount|floatformat:2|intcomma }}</td>
+                            </tr>
+                        </table>
+
+                        {% if page1_notes_html %}
+                        <div>{{ page1_notes_html|safe }}</div>
+                        {% else %}
+                        <p style="margin: 0 0 12px 0;">
+                            This AMC agreement is valid subject to commercial clearance fifteen days in advance as per
+                            the above dates mentioned of renewals for every year.
+                        </p>
+                        <p style="margin: 0 0 12px 0;">
+                            The service charges will be revised suitably annually for inflation.
+                        </p>
+                        <p style="margin: 0;">
+                            Interest @15% per annum will be applicable for delay in payment.
+                        </p>
+                        {% endif %}
+                        {% for psec in page1_extra_sections %}
+                        <div style="margin-top: 10px;">
+                            {% if psec.title %}
+                            <div style="font-weight: 700; margin-bottom: 4px;">{{ psec.title }}</div>
+                            {% endif %}
+                            {% if psec.content_html %}
+                            <div>{{ psec.content_html|safe }}</div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM FOOTER -->
+        <div class="footer-wrap">
+            <div class="footer-address">
+                Gat No. 357/69, Waghjai Nagar, Chakan, Pune - 410 501. &nbsp;www.tedraauto.com
+            </div>
+            <div class="footer-bar"></div>
+        </div>
+    </div>
+
+    <!-- PAGE 2+: DYNAMIC TERMS & CONDITIONS + SIGNATORIES & SCHEDULE -->
+    {% if not is_html_preview %}
+    <div class="terms-running-header">
+        <div class="top-logo">
+            {% if logo_base64 %}
+            <img src="{{ logo_base64 }}" style="height: 54px; width: auto; object-fit: contain;" alt="TEDRA Logo" />
+            {% endif %}
+        </div>
+        <div class="top-line"></div>
+    </div>
+    <div class="terms-running-footer">
+        <div class="footer-wrap" style="margin-top: 0;">
+            <div class="footer-address">
+                Gat No. 357/69, Waghjai Nagar, Chakan, Pune - 410 501. &nbsp;www.tedraauto.com
+            </div>
+            <div class="footer-bar"></div>
+        </div>
+    </div>
+
+    <div class="amc-page amc-terms-pages">
+        <div>
+    {% else %}
+    <div class="page-break-visual"></div>
+
+    <div class="amc-page" id="amc-terms-page-first">
+        <div>
+            <div class="top-logo" id="amc-tpl-logo">
+                {% if logo_base64 %}
+                <img src="{{ logo_base64 }}" style="height: 54px; width: auto; object-fit: contain;" alt="TEDRA Logo" />
+                {% endif %}
+            </div>
+            <div class="top-line"></div>
+    {% endif %}
+
+            <div id="amc-terms-flow" style="margin-top: 14px;">
+                {% for term in amc_default_terms %}
+                <div class="amc-term-block" style="margin-bottom: 14px;">
+                    {% if not term.hide_name %}
+                    {% if term.heading_num %}
+                    <div class="section-row" style="margin-top: 10px; margin-bottom: 10px;">
+                        <div class="sec-num">{{ term.heading_num }}</div>
+                        <div class="sec-body" style="font-weight: 700; text-transform: uppercase;">{{ term.heading_title }}</div>
+                    </div>
+                    {% else %}
+                    <div style="font-weight: 700; margin-bottom: 8px; text-transform: uppercase;">{{ term.name }}</div>
+                    {% endif %}
+                    {% endif %}
+                    {% if term.description_html %}
+                    <div class="amc-term-html">{{ term.description_html|safe }}</div>
+                    {% elif term.description %}
+                    <p style="margin: 0 0 6px 0;">{{ term.description|linebreaksbr }}</p>
+                    {% endif %}
+                    {% if term.table_data and term.table_data.headers %}
+                    <table class="amount-table" style="width: 100%; margin: 8px 0;">
+                        <thead>
+                            <tr>
+                                {% for h in term.table_data.headers %}
+                                <td style="font-weight: 700; background: #0b74b8; color: #ffffff;">{{ h }}</td>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in term.table_data.rows %}
+                            <tr>
+                                {% for cell in row %}
+                                <td>{{ cell.text|default:cell }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </div>
+                {% endfor %}
+
+                <!-- HARDCODED: ACCEPTED FOR AND ON BEHALF OF + SIGNATORIES -->
+                <div class="amc-term-block" style="margin-top: 22px; page-break-inside: avoid; break-inside: avoid;">
+                    <div style="page-break-inside: avoid; break-inside: avoid;">
+                        <div style="font-weight: 700; margin: 16px 0 24px 24px;">
+                            Accepted for and on behalf of
+                        </div>
+                        <table style="width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px;">
+                            <tr>
+                                <td style="width: 50%; vertical-align: top; padding-right: 16px;">
+                                    <div style="font-weight: 600;">{{ customer_name }}</div>
+                                    <div style="height: 62px;"></div>
+                                    <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                </td>
+                                <td style="width: 50%; vertical-align: top; padding-left: 24px;">
+                                    <div style="font-weight: 700;">TEDRA AUTOMOTIVE SOLUTIONS PVT LTD</div>
+                                    <div style="height: 62px;"></div>
+                                    <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- SCHEDULE (DYNAMIC IF CUSTOM SECTIONS SAVED, ELSE STANDARD DEFAULT) -->
+                <div class="amc-term-block">
+                    <div style="page-break-before: always; break-before: page;"></div>
+                </div>
+
+                {% if amc_custom_sections %}
+                <div class="amc-term-block">
+                    <div class="amc-term-html">
+                        <div style="text-align: center; font-size: 18px; font-weight: 700; text-decoration: underline; margin: 6px 0 12px 0;">
+                            {{ schedule_title|default:"Schedule" }}
+                        </div>
+                        <div style="text-align: center; font-weight: 700; margin: 0 0 14px 0;">
+                            {{ schedule_subtitle|default:"Operating & Safety Instructions for Car Parking Systems" }}
+                        </div>
+                        {% for sec in amc_custom_sections %}
+                            {% if sec.title %}
+                            <div style="font-weight: 700; margin: 12px 0 6px 0;">{{ sec.title }}</div>
+                            {% endif %}
+                            {% if sec.content_html %}
+                            {{ sec.content_html|safe }}
+                            {% endif %}
+                        {% endfor %}
+                        <p style="margin: 18px 0 26px 0; text-align: left;">
+                            THESE INSTRUCTIONS ARE MEANT FOR PROPER USE OF CAR PARKING SYSTEM AND INDIVIDUAL SAFETY &amp; SHOULD BE ADHERED TO.
+                        </p>
+                        <div style="page-break-inside: avoid; break-inside: avoid;">
+                            <table style="width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px;">
+                                <tr>
+                                    <td style="width: 50%; vertical-align: top; padding-right: 16px;">
+                                        <div style="font-weight: 600;">{{ customer_name }}</div>
+                                        <div style="height: 62px;"></div>
+                                        <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                    </td>
+                                    <td style="width: 50%; vertical-align: top; padding-left: 24px;">
+                                        <div style="font-weight: 700;">TEDRA AUTOMOTIVE SOLUTIONS PVT LTD</div>
+                                        <div style="height: 62px;"></div>
+                                        <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                    </td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="amc-term-block">
+                    <div class="amc-term-html">
+                    <div style="text-align: center; font-size: 18px; font-weight: 700; text-decoration: underline; margin: 6px 0 12px 0;">
+                        {{ schedule_title|default:"Schedule" }}
+                    </div>
+                    <div style="text-align: center; font-weight: 700; margin: 0 0 14px 0;">
+                        {{ schedule_subtitle|default:"Operating & Safety Instructions for Car Parking Systems" }}
+                    </div>
+
+                    <div style="font-weight: 700; margin: 10px 0 6px 0;">
+                        1 &nbsp; PROCEDURE FOR PARKING &lsquo;IN&rsquo; AND PARKING &lsquo;OUT&rsquo; OF THE VEHICLES:
+                    </div>
+                    <ul style="margin: 4px 0 10px 0; padding-left: 42px; list-style-type: disc;">
+                        <li style="margin-bottom: 5px; text-align: justify;">Ensure that Car Parker is NOT in operation while parking the car on any platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Park the vehicle only when the desired platform is in the correct parking position.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Remove any roof racks and fixed antennas if they are crossing the limit of maximum allowable height. Push in retractable antennas.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Park only roadworthy and standard vehicle, which are suitable for the system, dimensions.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Park the vehicle always in forward direction and drive until front LH wheel touches the wheel stopper.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Always ensure that wheel stopper is adjusted to your vehicle and securely fastened.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Give your attention to the limited headroom while coming out from the system.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Ensure to adjust the wheel stopper in such a way that no part of vehicle is fouling with system structural members.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">When vehicle is parked on platform, PUT THE HAND BRAKE ON and switch your vehicle IN FIRST GEAR. If you have an automatic transmission, set the gearshift lever in &ldquo;PARK&rdquo; (P) position.</li>
+                    </ul>
+
+                    <div style="font-weight: 700; margin: 12px 0 6px 0;">
+                        2 &nbsp; CAR PARKING OPERATION PROCEDURE:
+                    </div>
+                    <ul style="margin: 4px 0 10px 0; padding-left: 42px; list-style-type: disc;">
+                        <li style="margin-bottom: 5px; text-align: justify;">Trained person should only operate Car Parking Systems. In case of new operators, please ensure that they undergo parking in, Parking out and system operation training.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Ensure that there is no person, animal or any object inside the system before it is operated.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Car parking Systems to be operated in Auto mode only.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Make sure that your feet and or other parts of your body are well away from potentially dangerous parts of the platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">In case of abnormality such as heavy noise in system, tilting of platform, smoke from cables, panels, JBs, Operators boxes, entry of persons or animals from side, press the Emergency stop Push button mounted on Operator box.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Full concentration is necessary while parking the car in the parker equipment.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Reverse parking is not safe.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Only TEDRA Service person is authorized to handle the system in manual mode.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">If the fault code on operator box is not being reset, inform TEDRA Service representative.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">The platform of parking system should be fully secured top end position to get it locked. Risk of falling if the platform is not locked. Never stand under UN secured raised platform.</li>
+                    </ul>
+
+                    <div style="font-weight: 700; margin: 12px 0 6px 0;">
+                        3 &nbsp; DO&rsquo;S:
+                    </div>
+                    <ul style="margin: 4px 0 10px 0; padding-left: 42px; list-style-type: disc;">
+                        <li style="margin-bottom: 5px; text-align: justify;">Keep persons, animals and baggage away from the potentially dangerous areas of platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Close the door of control panel in normal time to avoid risk of shock and to prevent entry of dust particles.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Keep the Emergency Stop push button on operator panel in pressed position when machine is not in operation.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">While parking your vehicle on the Car parker platform &ndash; Always Use Hand brake and put the vehicle in FIRST gear.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Approach the parker with very slow speed to avoid damage to the wheel stopper &amp; platform assembly.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Allow the operation cycle of parker equipment to complete before you drive your car into the system.</li>
+                    </ul>
+
+                    <div style="font-weight: 700; margin: 12px 0 6px 0;">
+                        4 &nbsp; DONT&rsquo;S:
+                    </div>
+                    <ul style="margin: 4px 0 10px 0; padding-left: 42px; list-style-type: disc;">
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT operate the system if people or animals are inside the system.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT enter into car parking pit unless it is authorized by parking shift in-charge through work permit.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT enter in car parking systems from any sides when it is in operation.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT RELEASE / LEAVE the KEY when the system is in operation. In case, there is any abnormality, JUST PRESS the Emergency Stop button.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT drive OVER the wheel stop while parking the car on to the platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Never let the passengers and pets get in or out of vehicle while it is on the platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Never make any repairs to the vehicles when those are on the system platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT allow any person to sit or sleep in the vehicle when it is parked in the system.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT attempt to perform any work on the parking system on yourself.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Never load or unload the vehicle when it is parked onto the system platform.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT drive into the parker while using / speaking over the cell phone.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Never reach the platform outlines.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Do NOT wash the vehicle while it is on the parker platform.</li>
+                    </ul>
+
+                    <div style="font-weight: 700; margin: 12px 0 6px 0;">
+                        5 &nbsp; OTHER PRECAUTIONS:
+                    </div>
+                    <ul style="margin: 4px 0 10px 0; padding-left: 42px; list-style-type: disc;">
+                        <li style="margin-bottom: 5px; text-align: justify;">Safety fences are to be provided in order to provide protection for the park pits from the entry of persons, animals from any other sides except front side.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Lighting, ventilation, fire extinguishers and fire alarm systems.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">In order to ensure the safety for human and equipment, the proper &amp; reliable earthing has to be made for machine as specified in approved drawings.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Except from entry side no other access are allowed in the system.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Maintain the machine area and machine platforms clean and dust free.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Restrict the cars of more than 2000 kg weight to enter into mechanized car parking systems.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Enter into AMC for the planned preventive maintenance of the systems.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Prevent the entry of rainwater into the pits and dripping of water on system parts.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">To arrange the training to valets and operators at a regular interval.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Display this information &amp; circulate for information to ALL users &amp; operators.</li>
+                        <li style="margin-bottom: 5px; text-align: justify;">Take steps to prevent unattended pet animals, rats, other rodents from going into the Car parking equipment areas.</li>
+                    </ul>
+
+                    <p style="margin: 18px 0 26px 0; text-align: left;">
+                        THESE INSTRUCTIONS ARE MEANT FOR PROPER USE OF CAR PARKING SYSTEM AND INDIVIDUAL SAFETY &amp; SHOULD BE ADHERED TO.
+                    </p>
+
+                    <div style="page-break-inside: avoid; break-inside: avoid;">
+                        <table style="width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px;">
+                            <tr>
+                                <td style="width: 50%; vertical-align: top; padding-right: 16px;">
+                                    <div style="font-weight: 600;">{{ customer_name }}</div>
+                                    <div style="height: 62px;"></div>
+                                    <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                </td>
+                                <td style="width: 50%; vertical-align: top; padding-left: 24px;">
+                                    <div style="font-weight: 700;">TEDRA AUTOMOTIVE SOLUTIONS PVT LTD</div>
+                                    <div style="height: 62px;"></div>
+                                    <div style="font-weight: 700;">AUTHORIZED SIGNATORY</div>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if is_html_preview %}
+        <div class="footer-wrap" id="amc-tpl-footer">
+            <div class="footer-address">
+                Gat No. 357/69, Waghjai Nagar, Chakan, Pune - 410 501. &nbsp;www.tedraauto.com
+            </div>
+            <div class="footer-bar"></div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if is_html_preview %}
+    <script>
+    (function () {
+        var firstPage = document.getElementById('amc-terms-page-first');
+        var flow = document.getElementById('amc-terms-flow');
+        if (!firstPage || !flow) return;
+
+        // Flatten term blocks into individual atomic nodes (headings, clauses, list items, tables, pagebreaks)
+        var items = [];
+        Array.from(flow.children).forEach(function (termBlock) {
+            Array.from(termBlock.children).forEach(function (part) {
+                if (part.classList && part.classList.contains('amc-term-html')) {
+                    Array.from(part.children).forEach(function (node) {
+                        if (node.tagName === 'UL') {
+                            Array.from(node.children).forEach(function (li) {
+                                var ul = document.createElement('ul');
+                                ul.setAttribute('style', node.getAttribute('style') || '');
+                                ul.style.marginTop = '2px';
+                                ul.style.marginBottom = '4px';
+                                ul.appendChild(li.cloneNode(true));
+                                items.push(ul);
+                            });
+                        } else {
+                            items.push(node.cloneNode(true));
+                        }
+                    });
+                } else {
+                    items.push(part.cloneNode(true));
+                }
+            });
+        });
+
+        var pageHeight = firstPage.clientHeight || 1046;
+        var footerEl = document.getElementById('amc-tpl-footer');
+        var logoEl = document.getElementById('amc-tpl-logo');
+        var headerHeight = (logoEl ? logoEl.offsetHeight : 58) + 28;
+        var footerHeight = (footerEl ? footerEl.offsetHeight : 42) + 28;
+        var maxBodyHeight = Math.max(400, (1046 - headerHeight - footerHeight));
+
+        function createPage() {
+            var pb = document.createElement('div');
+            pb.className = 'page-break-visual';
+
+            var page = document.createElement('div');
+            page.className = 'amc-page';
+
+            var topWrap = document.createElement('div');
+            if (logoEl) topWrap.appendChild(logoEl.cloneNode(true));
+            var line = document.createElement('div');
+            line.className = 'top-line';
+            topWrap.appendChild(line);
+
+            var body = document.createElement('div');
+            body.style.marginTop = '14px';
+            topWrap.appendChild(body);
+            page.appendChild(topWrap);
+
+            if (footerEl) {
+                var f = footerEl.cloneNode(true);
+                f.removeAttribute('id');
+                page.appendChild(f);
+            }
+            return { pb: pb, page: page, body: body };
+        }
+
+        flow.innerHTML = '';
+        var currentBody = flow;
+        var parentNode = firstPage.parentNode;
+        var insertAfter = firstPage;
+
+        items.forEach(function (node) {
+            var isManualBreak = node.style && (node.style.pageBreakBefore === 'always' || node.style.breakBefore === 'page');
+            if (isManualBreak) {
+                if (currentBody.children.length > 0) {
+                    var next = createPage();
+                    parentNode.insertBefore(next.pb, insertAfter.nextSibling);
+                    parentNode.insertBefore(next.page, next.pb.nextSibling);
+                    insertAfter = next.page;
+                    currentBody = next.body;
+                }
+                return;
+            }
+
+            currentBody.appendChild(node);
+            if (currentBody.offsetHeight > maxBodyHeight && currentBody.children.length > 1) {
+                currentBody.removeChild(node);
+                var next = createPage();
+                parentNode.insertBefore(next.pb, insertAfter.nextSibling);
+                parentNode.insertBefore(next.page, next.pb.nextSibling);
+                insertAfter = next.page;
+                currentBody = next.body;
+                currentBody.appendChild(node);
+            }
+        });
+    })();
+    </script>
+    {% endif %}
+</body>
+
+</html>

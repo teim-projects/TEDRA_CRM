@@ -166,6 +166,8 @@ class AMCContract(models.Model):
         verbose_name="Support Coordinator"
     )
     scope_of_support = models.TextField(blank=True, null=True, verbose_name="Scope of Support")
+    custom_sections = models.JSONField(blank=True, null=True, default=list, verbose_name="Custom Sections")
+    terms_and_conditions = models.JSONField(blank=True, null=True, default=list, verbose_name="Terms & Conditions")
     status = models.CharField(
         max_length=50,
         choices=AMCStatus.choices,

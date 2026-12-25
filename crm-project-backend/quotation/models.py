@@ -50,6 +50,7 @@ class TermsConditions(models.Model):
     description = models.TextField(blank=True, default='')
     table_data = models.JSONField(blank=True, null=True)
     is_default = models.BooleanField(default=False)
+    is_default_amc = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     sort_order = models.IntegerField(default=0)
     

@@ -225,12 +225,23 @@ def _build_quotation_pdf_context(quotation, version):
                         in_ul = False
                     continue
                 heading_match = re.match(r'^(?:\[h\]|#\s+)\s*(.+)$', stripped, flags=re.IGNORECASE)
-                bullet_match = re.match(r'^(?:\[bullet\]|\[b\]|[-*•]\s+)\s*(.+)$', stripped, flags=re.IGNORECASE)
+                alpha_match = re.match(r'^(?:--)?\s*([a-zA-Z0-9]{1,4}\))\s+(.+)$', stripped)
+                bullet_match = re.match(r'^(?:--|\[bullet\]|\[b\]|[-*•]\s+)\s*(.+)$', stripped, flags=re.IGNORECASE)
                 if heading_match:
                     if in_ul:
                         html_parts.append('</ul>')
                         in_ul = False
                     html_parts.append(f'<div style="font-weight: 700; color: #111827; font-size: 11.5px; margin: 10px 0 4px 0;">{_fmt_term_inline(heading_match.group(1))}</div>')
+                elif alpha_match:
+                    if in_ul:
+                        html_parts.append('</ul>')
+                        in_ul = False
+                    html_parts.append(
+                        f'<div style="display: flex; align-items: flex-start; margin-left: 16px; margin-bottom: 6px;">'
+                        f'<div style="width: 26px; flex-shrink: 0;">{_t_escape(alpha_match.group(1))}</div>'
+                        f'<div style="flex: 1; text-align: justify;">{_fmt_term_inline(alpha_match.group(2))}</div>'
+                        f'</div>'
+                    )
                 elif bullet_match:
                     if not in_ul:
                         html_parts.append('<ul style="margin: 4px 0 8px 0; padding-left: 20px;">')

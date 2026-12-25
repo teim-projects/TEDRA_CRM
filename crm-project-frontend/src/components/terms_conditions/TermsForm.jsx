@@ -49,6 +49,7 @@ export default function TermsForm() {
     table_data: null,
     category: presetCategoryId || "",
     is_default: false,
+    is_default_amc: false,
     is_active: true,
     sort_order: 0,
   });
@@ -89,6 +90,7 @@ export default function TermsForm() {
           table_data: res.data.table_data || null,
           category: res.data.category || "",
           is_default: res.data.is_default || false,
+          is_default_amc: res.data.is_default_amc || false,
           is_active: res.data.is_active !== undefined ? res.data.is_active : true,
           sort_order: res.data.sort_order || 0,
         });
@@ -150,6 +152,7 @@ export default function TermsForm() {
         table_data: formData.table_data || null,
         category: parseInt(formData.category),
         is_default: formData.is_default,
+        is_default_amc: formData.is_default_amc,
         is_active: formData.is_active,
         sort_order: parseInt(formData.sort_order) || 0,
       };
@@ -811,7 +814,7 @@ export default function TermsForm() {
 
                 <div className="space-y-1">
                   <label className="block text-xs font-semibold text-slate-600">Default Term</label>
-                  <div className="flex items-center gap-4 mt-1">
+                  <div className="flex flex-wrap items-center gap-4 mt-1">
                     <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
                       <input
                         type="checkbox"
@@ -821,6 +824,16 @@ export default function TermsForm() {
                         className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
                       />
                       Auto-select in quotations
+                    </label>
+                    <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        name="is_default_amc"
+                        checked={formData.is_default_amc}
+                        onChange={handleChange}
+                        className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
+                      />
+                      Auto-select in AMC contract
                     </label>
                   </div>
                 </div>

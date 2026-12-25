@@ -26,6 +26,7 @@ import {
   MdEngineering,
   MdEdit,
   MdMail,
+  MdPrint,
   MdCalendarMonth,
   MdViewList,
 } from "react-icons/md";
@@ -639,6 +640,55 @@ export default function AMC() {
     },
   ];
 
+  const handlePrintAMC = useCallback(async (row, cycleObj = null) => {
+    const viewWindow = window.open("", "_blank");
+    if (viewWindow) {
+      viewWindow.document.open();
+      viewWindow.document.write(`
+        <!doctype html>
+        <html>
+          <head><title>Loading AMC Contract...</title></head>
+          <body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#334155;">
+            <div style="text-align:center;">
+              <div style="width:40px;height:40px;margin:0 auto 12px;border:4px solid #e2e8f0;border-top-color:#0b74b8;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+              <div style="font-size:14px;font-weight:500;">Loading AMC contract...</div>
+            </div>
+            <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+          </body>
+        </html>
+      `);
+      viewWindow.document.close();
+    }
+
+    try {
+      const cycleQuery = cycleObj?.id ? `?cycle_id=${cycleObj.id}` : "";
+      const response = await fetch(`${API_URL}${row.id}/html/${cycleQuery}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: Failed to load AMC view`);
+      }
+      const htmlContent = await response.text();
+      if (viewWindow && !viewWindow.closed) {
+        viewWindow.document.open();
+        viewWindow.document.write(htmlContent);
+        viewWindow.document.close();
+      } else {
+        const blob = new Blob([htmlContent], { type: "text/html" });
+        window.open(URL.createObjectURL(blob), "_blank");
+      }
+    } catch (err) {
+      if (viewWindow && !viewWindow.closed) {
+        viewWindow.close();
+      }
+      Swal.fire({
+        icon: "error",
+        title: "Error",
+        text: err.message || "Failed to open AMC contract view",
+      });
+    }
+  }, [API_URL, token]);
+
   const actionsRenderer = (row) => (
     <div className="flex items-center justify-center gap-1.5 py-0 whitespace-nowrap">
       {/* Version / Renewal History Symbol Button */}
@@ -689,6 +739,15 @@ export default function AMC() {
         title="View Details"
       >
         <MdOutlineRemoveRedEye />
+      </button>
+
+      {/* Print / View AMC PDF */}
+      <button
+        onClick={() => handlePrintAMC(row)}
+        className="p-1 bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 rounded transition-all duration-150 text-sm shadow-xs cursor-pointer"
+        title="Print / View AMC PDF"
+      >
+        <MdPrint />
       </button>
 
       {/* Send Message */}
@@ -835,18 +894,30 @@ export default function AMC() {
                           {item.remarks || "—"}
                         </td>
                         <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setViewingCycleVisits({ cycle: item, amc: row });
-                            }}
-                            className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                            title={`View All Visits for Cycle #${item.cycle_number}`}
-                          >
-                            <MdOutlineRemoveRedEye size={13} className="text-sky-600" />
-                            <span>View Visits</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setViewingCycleVisits({ cycle: item, amc: row });
+                              }}
+                              className="p-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                              title={`View All Visits for Cycle #${item.cycle_number}`}
+                            >
+                              <MdOutlineRemoveRedEye size={14} className="text-sky-600" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handlePrintAMC(row, item);
+                              }}
+                              className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                              title={`Preview / Print PDF for Cycle #${item.cycle_number}`}
+                            >
+                              <MdPrint size={14} className="text-indigo-600" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -858,7 +929,7 @@ export default function AMC() {
         </td>
       </tr>
     );
-  }, [openRow, formatDate, setViewingCycleVisits]);
+  }, [openRow, formatDate, setViewingCycleVisits, handlePrintAMC]);
 
   const getCurrentPageData = () => {
     const start = (currentPage - 1) * itemsPerPage;
