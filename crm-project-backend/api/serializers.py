@@ -10,6 +10,7 @@ from rest_framework import serializers
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from .models import CustomUser, Role, BranchManagement, SiteManagement, MessageTemplate
+from .email_utils import normalize_smtp_password, resolve_email_connection
 from rest_framework.exceptions import ValidationError
 from django.core.validators import RegexValidator
 import re
@@ -149,7 +150,8 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
             recipients = list(set(filter(None, [user.email, admin_email])))
             try:
-                email_msg = EmailMultiAlternatives(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+                conn, from_email, _ = resolve_email_connection()
+                email_msg = EmailMultiAlternatives(subject, body, from_email, recipients, connection=conn)
                 email_msg.send(fail_silently=False)
             except Exception as e:
                 print("Failed to send admin reset email:", e)
@@ -176,7 +178,8 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
             recipients = list(set(filter(None, [configured_email, admin_email])))
             try:
-                email_msg = EmailMultiAlternatives(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+                conn, from_email, _ = resolve_email_connection()
+                email_msg = EmailMultiAlternatives(subject, body, from_email, recipients, connection=conn)
                 email_msg.send(fail_silently=False)
             except Exception as e:
                 print("Failed to send staff request email to admin:", e)
@@ -377,24 +380,96 @@ class AddStaffSerializer(serializers.ModelSerializer):
 
 class BranchSerializers(serializers.ModelSerializer):
     full_address = serializers.SerializerMethodField()
+    has_mail_config = serializers.SerializerMethodField()
+    mail_sender_email = serializers.SerializerMethodField()
+    clear_mail_password = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = BranchManagement
         fields = "__all__"
-        
+        read_only_fields = ("created_at", "updated_at")
+        extra_kwargs = {
+            "email": {"required": False, "allow_null": True, "allow_blank": True},
+            "branch_code": {"required": False, "allow_null": True, "allow_blank": True},
+            "primary_contact": {"required": False, "allow_null": True, "allow_blank": True},
+            "address": {"required": False, "allow_null": True, "allow_blank": True},
+            "city": {"required": False, "allow_null": True, "allow_blank": True},
+            "state": {"required": False, "allow_null": True, "allow_blank": True},
+            "state_code": {"required": False, "allow_null": True, "allow_blank": True},
+            "smtp_email": {"required": False, "allow_null": True, "allow_blank": True},
+            "smtp_app_password": {"write_only": True, "required": False, "allow_null": True, "allow_blank": True},
+            "smtp_host": {"required": False, "allow_blank": True},
+            "smtp_port": {"required": False},
+        }
+
+    def get_has_mail_config(self, obj):
+        return obj.has_mail_config
+
+    def get_mail_sender_email(self, obj):
+        return obj.effective_smtp_email
+
+    def validate_smtp_email(self, value):
+        cleaned = (value or "").strip()
+        return cleaned or None
+
+    def create(self, validated_data):
+        validated_data.pop("clear_mail_password", False)
+        raw_pwd = validated_data.get("smtp_app_password")
+        if raw_pwd:
+            validated_data["smtp_app_password"] = normalize_smtp_password(raw_pwd)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        clear_pwd = validated_data.pop("clear_mail_password", False)
+        if clear_pwd:
+            validated_data["smtp_app_password"] = ""
+        elif "smtp_app_password" in validated_data:
+            raw_pwd = validated_data.get("smtp_app_password")
+            if raw_pwd and str(raw_pwd).strip():
+                validated_data["smtp_app_password"] = normalize_smtp_password(raw_pwd)
+            else:
+                # Keep existing saved password when blank on edit
+                validated_data.pop("smtp_app_password", None)
+        return super().update(instance, validated_data)
+
     def validate_name(self, value):
-        qs = BranchManagement.objects.filter(name__iexact=value.strip())
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Branch name is required.")
+        qs = BranchManagement.objects.filter(name__iexact=cleaned)
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
-        
         if qs.exists():
-             raise serializers.ValidationError("Branch with this name already exists.")
-        return value
-    
-    
-    
+            raise serializers.ValidationError("Branch with this name already exists.")
+        return cleaned
+
+    def validate_email(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return None
+        qs = BranchManagement.objects.filter(email__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Branch with this email already exists.")
+        return cleaned
+
+    def validate_branch_code(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return None
+        qs = BranchManagement.objects.filter(branch_code__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Branch with this code already exists.")
+        return cleaned
+
     def get_full_address(self, obj):
-        return f"{obj.address}, {obj.city}, {obj.state} - {obj.pincode}"
+        loc = ", ".join(filter(None, [obj.address, obj.city, obj.state]))
+        if obj.pincode:
+            return f"{loc} - {obj.pincode}" if loc else str(obj.pincode)
+        return loc
     
 
 class SiteSerializers(serializers.ModelSerializer):
@@ -440,6 +515,34 @@ class SiteSerializers(serializers.ModelSerializer):
         model = SiteManagement
         fields = "__all__"
         read_only_fields = ("site_shortcut", "created_at", "updated_at")
+
+    def create(self, validated_data):
+        if "product_items" in validated_data:
+            from lead_management.serializers import normalize_product_items
+
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if items and not validated_data.get("products"):
+                validated_data["products"] = [it["name"] for it in items if it.get("name")]
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if "product_items" in validated_data:
+            from lead_management.serializers import normalize_product_items
+
+            items = normalize_product_items(validated_data.get("product_items"))
+            validated_data["product_items"] = items
+            if "products" not in validated_data or validated_data.get("products") is None:
+                validated_data["products"] = [it["name"] for it in items if it.get("name")]
+        return super().update(instance, validated_data)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        from lead_management.serializers import normalize_product_items
+
+        raw_items = getattr(instance, "product_items", None) or getattr(instance, "products", None)
+        data["product_items"] = normalize_product_items(raw_items)
+        return data
 
 
 class MessageTemplateSerializer(serializers.ModelSerializer):

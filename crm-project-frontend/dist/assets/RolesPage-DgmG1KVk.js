@@ -1,0 +1,1 @@
+import{j as o}from"./react-vendor-DzKVtdYI.js";import{B as t}from"./Base-VHvwkpcU.js";import{R as e}from"./RolePermissionManagement-CO6Qa8QH.js";import{a as s}from"./index-DvFWf4G7.js";import"./icons-vendor-DKiJo5Ai.js";import"./ui-vendor-sGCXH7Vl.js";function l(){const r=s();return o.jsx(t,{title:"",children:o.jsx(e,{baseApi:r})})}export{l as default};

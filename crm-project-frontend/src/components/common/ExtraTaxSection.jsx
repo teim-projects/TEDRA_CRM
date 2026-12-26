@@ -9,21 +9,27 @@ export default function ExtraTaxSection({
   taxValue = "",
   productItems = [],
   fallbackBase = 0,
+  gstAmount = 0,
   onChange,
   entityLabel = "AMC",
   datalistId = "extra-tax-type-suggestions",
 }) {
-  const { productsTotal, baseAmount, taxAmount, totalWithTax } = computeTaxSummary(
+  const { baseAmount, taxAmount, totalWithTax } = computeTaxSummary(
     productItems,
     hasExtraTax,
     taxMode,
     taxValue,
     fallbackBase
   );
+  const effectiveGst = Math.max(0, Number(gstAmount || 0));
+  const combinedTotal = Math.round((totalWithTax + effectiveGst) * 100) / 100;
 
   const coverageLabel =
     amcType === "non_comprehensive" ? "Non-Comprehensive" : "Comprehensive";
-  const baseLabel = productsTotal > 0 ? "Products Total" : "Base Charge";
+  const baseLabel =
+    Array.isArray(productItems) && productItems.length > 0
+      ? "Products Total"
+      : "Base Charge";
 
   return (
     <div className="md:col-span-2 p-3.5 rounded-xl border border-amber-200/90 bg-amber-50/40 space-y-3">
@@ -105,6 +111,14 @@ export default function ExtraTaxSection({
               <strong className="text-slate-800">
                 ₹{baseAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
               </strong>
+              {effectiveGst > 0 && (
+                <>
+                  {" + GST: "}
+                  <strong className="text-amber-700">
+                    ₹{effectiveGst.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </strong>
+                </>
+              )}
               {" + "}
               {taxType || "Tax"}
               {taxMode === "fixed"
@@ -116,7 +130,7 @@ export default function ExtraTaxSection({
               </strong>
             </span>
             <span className="font-bold text-emerald-700">
-              Total with Tax: ₹{totalWithTax.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+              {effectiveGst > 0 ? "Total with GST & Tax" : "Total with Tax"}: ₹{combinedTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
             </span>
           </div>
         </>

@@ -189,6 +189,8 @@ export default function SendMessageModal({
   const [body, setBody] = useState("");
   const [attachQuotationPdf, setAttachQuotationPdf] = useState(true);
   const [attachedFiles, setAttachedFiles] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [selectedBranchId, setSelectedBranchId] = useState("");
   const [sending, setSending] = useState(false);
   const fileInputRef = useRef(null);
   const editorRef = useRef(null);
@@ -209,17 +211,35 @@ export default function SendMessageModal({
       setAttachQuotationPdf(category === "quotation");
       setChannel(initialChannel || "email");
 
-      // Asynchronous fallback: If email or mobile missing, auto-fetch from linked lead or customer
+      // Extract initial branch from recordData
+      const initialBranch =
+        recordData.branch_details?.id ||
+        (typeof recordData.branch === "object" ? recordData.branch?.id : recordData.branch) ||
+        recordData.customer_details?.branch ||
+        recordData.lead_details?.branch ||
+        "";
+      setSelectedBranchId(initialBranch ? String(initialBranch) : "");
+
+      // Fetch branches list for sender mail selection
       const token = localStorage.getItem("access") || localStorage.getItem("token") || "";
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-      if ((!email || !mobile) && (recordData.lead || recordData.customer || recordData.customer_id)) {
+      fetch(`${baseApi}/api/branch/?limit=100`, { headers })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data) => {
+          const list = Array.isArray(data) ? data : data.results || [];
+          setBranches(list);
+        })
+        .catch(() => setBranches([]));
+
+      // Asynchronous fallback: If email, mobile, or branch missing, auto-fetch from linked lead or customer
+      if ((!email || !mobile || !initialBranch) && (recordData.lead || recordData.customer || recordData.customer_id)) {
         const fetchLinkedInfo = async () => {
           try {
             // Check linked lead
             const leadId = typeof recordData.lead === "object" ? recordData.lead?.id : recordData.lead;
-            if (leadId && (!email || !mobile)) {
-              const res = await fetch(`${baseApi}/lead_management/lead_management/${leadId}/`, { headers });
+            if (leadId && (!email || !mobile || !initialBranch)) {
+              const res = await fetch(`${baseApi}/lead/lead/${leadId}/`, { headers });
               if (res.ok) {
                 const lead = await res.json();
                 if (!email && (lead.email_address || lead.email)) {
@@ -230,13 +250,16 @@ export default function SendMessageModal({
                   mobile = lead.mobile_number || lead.contact_number || lead.phone;
                   setRecipientMobile(mobile);
                 }
+                if (!initialBranch && (lead.branch || lead.branch_details?.id)) {
+                  setSelectedBranchId(String(lead.branch_details?.id || lead.branch));
+                }
               }
             }
 
             // Check linked customer
             const custId = typeof recordData.customer === "object" ? recordData.customer?.id : (recordData.customer || recordData.customer_id);
-            if (custId && (!email || !mobile)) {
-              const res = await fetch(`${baseApi}/lead_management/customer/${custId}/`, { headers });
+            if (custId && (!email || !mobile || !initialBranch)) {
+              const res = await fetch(`${baseApi}/lead/customer/${custId}/`, { headers });
               if (res.ok) {
                 const cust = await res.json();
                 if (!email && (cust.email || cust.email_address)) {
@@ -246,6 +269,9 @@ export default function SendMessageModal({
                 if (!mobile && (cust.contact_number || cust.mobile_number || cust.phone)) {
                   mobile = cust.contact_number || cust.mobile_number || cust.phone;
                   setRecipientMobile(mobile);
+                }
+                if (!initialBranch && (cust.branch || cust.branch_details?.id)) {
+                  setSelectedBranchId(String(cust.branch_details?.id || cust.branch));
                 }
               }
             }
@@ -399,6 +425,9 @@ export default function SendMessageModal({
         formData.append("html_message", body.trim());
 
         formData.append("category", category || "");
+        if (selectedBranchId) {
+          formData.append("branch_id", selectedBranchId);
+        }
         if (recordData?.id) {
           formData.append("record_id", recordData.id);
         }
@@ -422,11 +451,12 @@ export default function SendMessageModal({
 
         if (res.ok && (data.success || data.status === "success")) {
           const ccNotice = ccEmail.trim() ? ` (CC: ${ccEmail.trim()})` : "";
+          const senderNotice = data.from_email ? ` from ${data.from_email}` : "";
           Swal.fire({
             icon: "success",
             title: "Email Sent Successfully",
-            text: `Dispatched to ${recipientEmail}${ccNotice}`,
-            timer: 2000,
+            text: `Dispatched${senderNotice} to ${recipientEmail}${ccNotice}`,
+            timer: 2200,
             showConfirmButton: false,
           });
           if (onSuccess) onSuccess();
@@ -540,6 +570,33 @@ export default function SendMessageModal({
                 </button>
               </div>
             </div>
+
+            {/* Sender Branch Mail Selector (Email Only) */}
+            {channel === "email" && (
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Send From Branch Mail
+                </label>
+                <select
+                  value={selectedBranchId}
+                  onChange={(e) => setSelectedBranchId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
+                >
+                  <option value="">
+                    Auto (Linked Branch / Default System Mail)
+                  </option>
+                  {branches
+                    .filter((b) => b.is_active !== false || String(b.id) === String(selectedBranchId))
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                        {b.mail_sender_email ? ` (${b.mail_sender_email})` : ""}
+                        {b.has_mail_config ? " ✓ SMTP Ready" : " — App Password not set"}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
 
             {/* Template Selection */}
             <div className="space-y-1">

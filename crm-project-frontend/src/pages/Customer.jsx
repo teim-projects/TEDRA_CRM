@@ -155,6 +155,7 @@ export default function Customer() {
 
       const normalized = results.map((r) => ({
         ...r,
+        branch_name: r.branch_details?.name || r.branch_name || "",
         sales_executive_name:
           r.sales_executive_details?.full_name ||
           r.sales_executive_details?.first_name ||
@@ -396,6 +397,19 @@ export default function Customer() {
       className: "w-28 max-w-[130px]"
     },
     {
+      key: "branch_name",
+      label: "Branch",
+      render: (r) => (
+        <span
+          className="text-slate-700 text-xs font-medium py-0 block max-w-[120px] truncate mx-auto cursor-default"
+          title={r.branch_name || ""}
+        >
+          {r.branch_name || "-"}
+        </span>
+      ),
+      className: "w-28 max-w-[130px]"
+    },
+    {
       key: "contact_number",
       label: "Mobile",
       render: (r) => <span className="text-slate-700 text-xs font-medium whitespace-nowrap py-0 block">{r.contact_number || "-"}</span>,
@@ -632,16 +646,12 @@ export default function Customer() {
                 <p className="text-sm text-slate-700">{getServiceNames(customer.service_package)}</p>
               </div>
               <div>
-                <span className="text-xs font-medium text-slate-500">Payment Terms</span>
-                <p className="text-sm text-slate-700">{customer.payment_terms_display || customer.payment_terms || "-"}</p>
-              </div>
-              <div>
-                <span className="text-xs font-medium text-slate-500">Project Value</span>
-                <p className="text-sm text-slate-700">{customer.project_value ? `₹${customer.project_value}` : "-"}</p>
-              </div>
-              <div>
                 <span className="text-xs font-medium text-slate-500">Sales Executive</span>
                 <p className="text-sm text-slate-700">{customer.sales_executive_details?.full_name || "-"}</p>
+              </div>
+              <div>
+                <span className="text-xs font-medium text-slate-500">Branch</span>
+                <p className="text-sm text-slate-700">{customer.branch_details?.name || customer.branch_name || "-"}</p>
               </div>
               <div>
                 <span className="text-xs font-medium text-slate-500">Customer Status</span>
@@ -717,6 +727,7 @@ export default function Customer() {
       "Email Address": r.email || "-",
       "Industry Category": r.industry_category_display || r.industry_category || "-",
       "Lead Source": r.lead_source_display || r.lead_source || "-",
+      "Branch": r.branch_name || "-",
       "GST Number": r.gst_number || "-",
       "PAN Number": r.pan_number || "-",
       "MSME Number": r.msme_number || "-",
@@ -727,8 +738,6 @@ export default function Customer() {
       "Products Purchased": Array.isArray(r.product_purchased)
         ? r.product_purchased.map((p) => (typeof p === "object" ? p.name || p.product || "" : p)).filter(Boolean).join(", ")
         : (r.product_purchased || "-"),
-      "Project Value (₹)": r.project_value ? parseFloat(r.project_value) : 0,
-      "Payment Terms": r.payment_terms_display || r.payment_terms || "-",
       "AMC Start Date": formatExcelDate(r.amc_start_date),
       "AMC End Date": formatExcelDate(r.amc_end_date),
       "Customer Status": r.customer_status_display || r.customer_status || "-",

@@ -163,9 +163,34 @@ def normalize_product_items(raw_items):
                     entry["dlp_duration_months"] = dlp_months
                     entry["dlp_start_date"] = raw_dlp_start
                     entry["dlp_end_date"] = raw_dlp_end
+                raw_gst = (
+                    item.get("gst_percentage")
+                    if item.get("gst_percentage") not in ("", None)
+                    else item.get("gst_percent")
+                )
+                if raw_gst not in ("", None):
+                    try:
+                        gst_pct = round(max(0.0, min(100.0, float(raw_gst))), 2)
+                        entry["gst_percentage"] = int(gst_pct) if gst_pct == int(gst_pct) else gst_pct
+                    except (TypeError, ValueError):
+                        pass
             normalized.append(entry)
 
     return normalized
+
+
+def _serialize_branch_brief(obj):
+    branch = getattr(obj, "branch", None)
+    if not branch:
+        return None
+    return {
+        "id": branch.id,
+        "name": branch.name,
+        "branch_code": branch.branch_code,
+        "city": branch.city,
+        "state": branch.state,
+        "is_head_office": branch.is_head_office,
+    }
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -173,6 +198,11 @@ class CustomerSerializer(serializers.ModelSerializer):
         source="sales_executive",
         read_only=True
     )
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
+    branch_details = serializers.SerializerMethodField()
+
+    def get_branch_details(self, obj):
+        return _serialize_branch_brief(obj)
     customer_status_display = serializers.CharField(
         source="get_customer_status_display",
         read_only=True
@@ -274,6 +304,10 @@ class CustomerSerializer(serializers.ModelSerializer):
             validated_data["password"] = make_password(str(raw_password))
         else:
             validated_data["password"] = None
+        if not validated_data.get("branch") and validated_data.get("lead"):
+            lead_obj = validated_data["lead"]
+            if getattr(lead_obj, "branch", None):
+                validated_data["branch"] = lead_obj.branch
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
@@ -539,6 +573,11 @@ class LeadSerializer(serializers.ModelSerializer):
         source="assigned_executive", 
         read_only=True
     )
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
+    branch_details = serializers.SerializerMethodField()
+
+    def get_branch_details(self, obj):
+        return _serialize_branch_brief(obj)
     created_by_details = CustomUserDetailsSerializer(
         source="created_by", 
         read_only=True
@@ -639,6 +678,9 @@ class LeadSerializer(serializers.ModelSerializer):
             "priority_display",
             "assigned_executive",
             "assigned_executive_details",
+            "branch",
+            "branch_name",
+            "branch_details",
             "followup_date",
             "last_followup_date",
             "pipeline_stage",
@@ -879,6 +921,8 @@ class ProjectSerializer(serializers.ModelSerializer):
                 validated_data["dlp_duration_months"] = dlp_months_vals[0]
         elif "product" in validated_data and validated_data["product"] is not None:
             validated_data["product"] = resolve_product_names_list(validated_data["product"])
+        from api.tax_utils import apply_project_gst_totals
+        apply_project_gst_totals(validated_data, instance=None)
         technicians_data = validated_data.pop('technicians', None)
         project = Project.objects.create(**validated_data)
         if technicians_data is not None:
@@ -905,6 +949,8 @@ class ProjectSerializer(serializers.ModelSerializer):
                 )
         if "product" in validated_data and validated_data["product"] is not None:
             validated_data["product"] = resolve_product_names_list(validated_data["product"])
+        from api.tax_utils import apply_project_gst_totals
+        apply_project_gst_totals(validated_data, instance=instance)
         technicians_data = validated_data.pop('technicians', None)
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

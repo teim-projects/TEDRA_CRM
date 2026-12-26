@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Edit2, Loader2, Package, ShieldCheck, X } from "lucide-react";
 import ProductPricingEditor, {
   calculateProductItemsTotal,
+  computeProductItemsGstSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
 } from "./ProductPricingEditor";
@@ -33,25 +34,32 @@ const ProductsPricingCard = ({
   valueLabel = "Products Total",
   showDlp = false,
   defaultDlpStartDate = "",
+  showGst = false,
+  gstType = "CGST_SGST",
   taxInfo = null,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [draftItems, setDraftItems] = useState([]);
+  const [draftGstType, setDraftGstType] = useState(gstType || "CGST_SGST");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   const displayItems = normalizeProductItemsForForm(
     productItems,
     fallbackNames,
-    catalogProducts
+    catalogProducts,
+    { includeGst: showGst }
   );
   const grandTotal = calculateProductItemsTotal(displayItems);
+  const gstSummary = showGst
+    ? computeProductItemsGstSummary(displayItems, gstType || "CGST_SGST")
+    : null;
 
   const hasNonComprehensiveTax =
     Boolean(taxInfo?.has_extra_tax) ||
     Boolean(taxInfo?.tax_type) ||
     Number(taxInfo?.tax_value || 0) > 0 ||
-    Number(taxInfo?.tax_amount || 0) > 0;
+    (!showGst && Number(taxInfo?.tax_amount || 0) > 0);
 
   const computedTaxAmount = hasNonComprehensiveTax
     ? taxInfo?.tax_mode === "fixed"
@@ -62,25 +70,43 @@ const ProductsPricingCard = ({
     hasNonComprehensiveTax && grandTotal === 0 && Number(taxInfo?.tax_amount || 0) > 0
       ? Number(taxInfo.tax_amount)
       : computedTaxAmount;
-  const totalWithTax = Math.round((grandTotal + finalTaxAmount) * 100) / 100;
+  const basePlusGst = showGst && gstSummary ? gstSummary.grandTotal : grandTotal;
+  const totalWithTax = Math.round((basePlusGst + finalTaxAmount) * 100) / 100;
 
   useEffect(() => {
     if (isModalOpen) {
       setDraftItems(
-        normalizeProductItemsForForm(productItems, fallbackNames, catalogProducts)
+        normalizeProductItemsForForm(productItems, fallbackNames, catalogProducts, {
+          includeGst: showGst,
+        })
       );
+      setDraftGstType(gstType || "CGST_SGST");
       setErrorMsg("");
     }
-  }, [isModalOpen, productItems, fallbackNames, catalogProducts]);
+  }, [isModalOpen, productItems, fallbackNames, catalogProducts, showGst, gstType]);
 
   const handleSave = async () => {
     if (typeof onSave !== "function") return;
-    const cleaned = sanitizeProductItemsForPayload(draftItems);
+    const cleaned = sanitizeProductItemsForPayload(draftItems, {
+      includeGst: showGst,
+      gstType: draftGstType,
+    });
     const total = calculateProductItemsTotal(cleaned);
+    const savedGstSummary = showGst
+      ? computeProductItemsGstSummary(cleaned, draftGstType)
+      : null;
     setIsSaving(true);
     setErrorMsg("");
     try {
-      await onSave(cleaned, total);
+      await onSave(
+        cleaned,
+        showGst && savedGstSummary ? savedGstSummary.grandTotal : total,
+        {
+          gstType: draftGstType,
+          gstSummary: savedGstSummary,
+          subtotal: total,
+        }
+      );
       setIsModalOpen(false);
     } catch (err) {
       setErrorMsg(
@@ -131,7 +157,12 @@ const ProductsPricingCard = ({
               {displayItems.map((item, idx) => {
                 const qty = Math.max(1, Number(item.quantity || 1));
                 const price = Math.max(0, Number(item.price || 0));
-                const rowTotal = qty * price;
+                const rowTotal = Math.round(qty * price * 100) / 100;
+                const rowGstPct =
+                  !showGst || String(gstType || "").toUpperCase() === "NO_GST"
+                    ? 0
+                    : Math.max(0, Number(item.gst_percentage ?? 18));
+                const rowGstAmt = showGst ? Math.round(((rowTotal * rowGstPct) / 100) * 100) / 100 : 0;
                 return (
                   <div
                     key={`${item.product_id || "item"}-${idx}`}
@@ -143,6 +174,11 @@ const ProductsPricingCard = ({
                       </p>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         Qty: {qty} × {formatCurrency(price)}
+                        {showGst && (
+                          <span className="ml-1.5 text-amber-700 font-medium">
+                            · {String(gstType || "").toUpperCase() === "NO_GST" ? "No GST" : `GST ${rowGstPct}%`}
+                          </span>
+                        )}
                       </p>
                       {(item.dlp_duration_months || item.dlp_start_date || item.dlp_end_date) && (
                         <p className="text-[11px] text-emerald-700 font-medium mt-1 inline-flex items-center gap-1 flex-wrap">
@@ -156,8 +192,13 @@ const ProductsPricingCard = ({
                     </div>
                     <div className="text-right shrink-0">
                       <span className="text-xs font-bold text-slate-800">
-                        {formatCurrency(rowTotal)}
+                        {formatCurrency(showGst ? rowTotal + rowGstAmt : rowTotal)}
                       </span>
+                      {showGst && rowGstAmt > 0 && (
+                        <span className="block text-[10px] text-slate-400">
+                          incl. {formatCurrency(rowGstAmt)} GST
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -165,27 +206,64 @@ const ProductsPricingCard = ({
 
               <div className="pt-2 mt-2 border-t border-slate-100 space-y-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-500">{valueLabel}</span>
+                  <span className="font-medium text-slate-500">
+                    {showGst ? "Products Subtotal" : valueLabel}
+                  </span>
                   <span className="font-bold text-slate-900">
                     {formatCurrency(grandTotal)}
                   </span>
                 </div>
+                {showGst && gstSummary && (
+                  <>
+                    {String(gstType || "").toUpperCase() === "NO_GST" ? (
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>GST (No GST)</span>
+                        <span>₹0</span>
+                      </div>
+                    ) : String(gstType || "").toUpperCase() === "IGST" ? (
+                      <div className="flex items-center justify-between text-[11px] text-amber-700">
+                        <span>IGST</span>
+                        <span className="font-semibold">+ {formatCurrency(gstSummary.igstTotal)}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between text-[11px] text-amber-700">
+                          <span>CGST</span>
+                          <span className="font-semibold">+ {formatCurrency(gstSummary.cgstTotal)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-amber-700">
+                          <span>SGST</span>
+                          <span className="font-semibold">+ {formatCurrency(gstSummary.sgstTotal)}</span>
+                        </div>
+                      </>
+                    )}
+                    {!hasNonComprehensiveTax && (
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+                        <span className="font-bold text-slate-800">Grand Total (incl. GST)</span>
+                        <span className="font-bold text-emerald-700">
+                          {formatCurrency(gstSummary.grandTotal)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
                 {hasNonComprehensiveTax && (
                   <>
                     <div className="flex items-center justify-between text-[11px] text-amber-700">
                       <span>
-                        Tax ({taxInfo?.tax_type || "Tax"}
+                        {taxInfo?.tax_type || "Extra Tax"}
                         {taxInfo?.tax_mode === "fixed"
-                          ? " Fixed"
-                          : ` ${Number(taxInfo?.tax_value || 0)}%`}
-                        )
+                          ? " (Fixed)"
+                          : ` (${Number(taxInfo?.tax_value || 0)}%)`}
                       </span>
                       <span className="font-semibold">
                         + {formatCurrency(finalTaxAmount)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
-                      <span className="font-bold text-slate-800">Total (incl. Tax)</span>
+                      <span className="font-bold text-slate-800">
+                        {showGst ? "Total (incl. GST & Extra Tax)" : "Total (incl. Tax)"}
+                      </span>
                       <span className="font-bold text-emerald-700">
                         {formatCurrency(totalWithTax)}
                       </span>
@@ -243,6 +321,9 @@ const ProductsPricingCard = ({
                 label="Products & Per-Product Pricing"
                 showDlp={showDlp}
                 defaultDlpStartDate={defaultDlpStartDate}
+                showGst={showGst}
+                gstType={draftGstType}
+                onGstTypeChange={setDraftGstType}
               />
             </div>
 

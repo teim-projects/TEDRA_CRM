@@ -5,6 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 from lead_management.serializers import CustomerSerializer, ProjectSerializer, normalize_product_items
 from api.serializers import CustomUserDetailsSerializer, SiteSerializers
+from api.tax_utils import apply_product_tax_totals
 from technician.models import TechnicianActivity
 
 
@@ -194,76 +195,6 @@ def generate_amc_visits_for_contract(amc, cycle=None, user=None):
     return new_visits
 
 
-def _apply_product_tax_totals(validated_data, instance=None, total_field="annual_value"):
-    items = validated_data.get(
-        "product_items",
-        getattr(instance, "product_items", None) or [],
-    )
-    products_total = sum(
-        round(float(it.get("quantity") or 1) * float(it.get("price") or 0), 2)
-        for it in (items or [])
-        if isinstance(it, dict)
-    )
-    if products_total > 0:
-        tax_base = products_total
-    elif total_field == "service_cost":
-        try:
-            tax_base = max(
-                0.0,
-                float(validated_data.get(total_field, getattr(instance, total_field, 0)) or 0),
-            )
-        except (TypeError, ValueError):
-            tax_base = 0.0
-    else:
-        tax_base = 0.0
-
-    if "has_extra_tax" in validated_data:
-        has_extra_tax = bool(validated_data.get("has_extra_tax"))
-    elif instance is not None:
-        has_extra_tax = bool(
-            getattr(instance, "has_extra_tax", False)
-            or getattr(instance, "tax_type", "")
-            or float(getattr(instance, "tax_value", 0) or 0) > 0
-        )
-    else:
-        has_extra_tax = bool(
-            validated_data.get("tax_type")
-            or float(validated_data.get("tax_value", 0) or 0) > 0
-        )
-    validated_data["has_extra_tax"] = has_extra_tax
-
-    if not has_extra_tax:
-        validated_data["tax_type"] = ""
-        validated_data["tax_mode"] = "percentage"
-        validated_data["tax_value"] = Decimal("0.00")
-        validated_data["tax_amount"] = Decimal("0.00")
-        return
-
-    tax_mode = (
-        validated_data.get("tax_mode", getattr(instance, "tax_mode", "percentage"))
-        or "percentage"
-    ).strip().lower()
-    if tax_mode not in ("percentage", "fixed"):
-        tax_mode = "percentage"
-    validated_data["tax_mode"] = tax_mode
-
-    raw_tax_val = validated_data.get("tax_value", getattr(instance, "tax_value", 0))
-    try:
-        tax_val = max(0.0, float(raw_tax_val or 0))
-    except (TypeError, ValueError):
-        tax_val = 0.0
-    validated_data["tax_value"] = Decimal(f"{tax_val:.2f}")
-
-    if tax_mode == "fixed":
-        computed_tax = round(tax_val, 2)
-    else:
-        computed_tax = round((tax_base * tax_val) / 100.0, 2)
-    validated_data["tax_amount"] = Decimal(f"{computed_tax:.2f}")
-
-    if products_total > 0 and total_field not in validated_data:
-        validated_data[total_field] = Decimal(f"{round(products_total + computed_tax, 2):.2f}")
-
-
 class AMCContractSerializer(serializers.ModelSerializer):
     customer_details = CustomerSerializer(source="customer", read_only=True)
     project_details = ProjectSerializer(source="project", read_only=True)
@@ -309,7 +240,7 @@ class AMCContractSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _apply_tax_totals(validated_data, instance=None):
-        return _apply_product_tax_totals(validated_data, instance=instance, total_field="annual_value")
+        return apply_product_tax_totals(validated_data, instance=instance, total_field="annual_value")
 
     @transaction.atomic
     def create(self, validated_data):
@@ -518,7 +449,7 @@ class AMCServiceSerializer(serializers.ModelSerializer):
                 validated_data["site"] = validated_data["amc_contract"].site
             elif validated_data.get("project") and getattr(validated_data["project"], "site", None):
                 validated_data["site"] = validated_data["project"].site
-        _apply_product_tax_totals(validated_data, instance=None, total_field="service_cost")
+        apply_product_tax_totals(validated_data, instance=None, total_field="service_cost")
         technicians_data = validated_data.pop('technicians', None)
         service = AMCService.objects.create(**validated_data)
         if technicians_data is not None:
@@ -532,7 +463,7 @@ class AMCServiceSerializer(serializers.ModelSerializer):
             validated_data["product_items"] = items
             if items and "equipment" not in validated_data:
                 validated_data["equipment"] = ", ".join(it["name"] for it in items)[:255]
-        _apply_product_tax_totals(validated_data, instance=instance, total_field="service_cost")
+        apply_product_tax_totals(validated_data, instance=instance, total_field="service_cost")
         technicians_data = validated_data.pop('technicians', None)
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

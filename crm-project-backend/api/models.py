@@ -127,23 +127,62 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
 # --------------------------------------------------------------------------------
 
 class BranchManagement(models.Model):
-    name = models.CharField(max_length=255)
-    email = models.EmailField(unique=True)
+    name = models.CharField(max_length=255, verbose_name="Branch Name")
+    branch_code = models.CharField(max_length=50, unique=True, blank=True, null=True, verbose_name="Branch Code")
+    email = models.EmailField(unique=True, blank=True, null=True)
     secondary_email = models.EmailField(blank=True, null=True)
-    primary_contact = models.CharField(max_length=20)
-    secondary_contact = models.CharField(max_length=20,null=True, blank=True)
-    address = models.TextField()
-    city = models.CharField(max_length=255)
-    state = models.CharField(max_length=255)
+    primary_contact = models.CharField(max_length=20, blank=True, null=True, default='')
+    secondary_contact = models.CharField(max_length=20, null=True, blank=True)
+    address = models.TextField(blank=True, null=True, default='')
+    city = models.CharField(max_length=255, blank=True, null=True, default='')
+    state = models.CharField(max_length=255, blank=True, null=True, default='')
     pincode = models.CharField(max_length=10, blank=True, null=True)
-    state_code = models.CharField(max_length=20)
+    state_code = models.CharField(max_length=20, blank=True, null=True, default='')
     gst_no = models.CharField(max_length=255, null=True, blank=True)
     company_pan = models.CharField(max_length=20, null=True, blank=True)
     msme_number = models.CharField(max_length=50, null=True, blank=True)
     is_head_office = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True, verbose_name="Active")
+    smtp_email = models.EmailField(blank=True, null=True, verbose_name="Sender Email ID")
+    smtp_app_password = models.CharField(max_length=255, blank=True, null=True, verbose_name="Email App Password")
+    smtp_host = models.CharField(max_length=255, blank=True, default='smtp.gmail.com', verbose_name="SMTP Host")
+    smtp_port = models.IntegerField(blank=True, default=587, verbose_name="SMTP Port")
+    smtp_use_tls = models.BooleanField(default=True, verbose_name="Use TLS")
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
+
+    @property
+    def effective_smtp_email(self):
+        return (self.smtp_email or self.email or "").strip()
+
+    @property
+    def has_mail_config(self):
+        return bool(self.effective_smtp_email and self.smtp_app_password)
+
+    class Meta:
+        ordering = ['-is_head_office', '-id']
+
+    def generate_unique_code(self):
+        base = f"BR{self.pk:04d}"
+        code = base
+        counter = 1
+        while BranchManagement.objects.filter(branch_code=code).exclude(pk=self.pk).exists():
+            counter += 1
+            code = f"{base}-{counter}"
+        return code
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        super().save(*args, **kwargs)
+        if not self.branch_code and (is_new or self.branch_code in (None, '')):
+            self.branch_code = self.generate_unique_code()
+            super().save(update_fields=['branch_code'])
 
     def __str__(self):
-        return f"{self.name}-{self.city}"
+        parts = [self.name]
+        if self.city:
+            parts.append(self.city)
+        return " - ".join(parts)
     
 
 # --------------------------------------------------------------------------------
@@ -179,6 +218,7 @@ class SiteManagement(models.Model):
     capacity_cars = models.IntegerField(null=True, blank=True, default=0, verbose_name="Car Capacity")
     amount = models.DecimalField(max_digits=15, decimal_places=2, default=0.00, blank=True, null=True, verbose_name="Site Amount / Contract Value")
     products = models.JSONField(blank=True, null=True, default=list, verbose_name="Products Selected")
+    product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
     # Model Details (System Data in mm)
     model = models.CharField(max_length=255, blank=True, null=True, verbose_name="Model")
     width = models.CharField(max_length=100, blank=True, null=True, verbose_name="Width (mm)")

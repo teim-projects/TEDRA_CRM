@@ -138,6 +138,14 @@ function BillingIcon(props) {
   );
 }
 
+function BranchIcon(props) {
+  return (
+    <svg {...props} viewBox="0 0 24 24" fill="none">
+      <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 // ✅ Inventory Management Icon (Warehouse / Boxes)
 function InventoryIcon(props) {
   return (
@@ -190,6 +198,7 @@ const allSidebarItems = [
 
   // ADMINISTRATION (System & Role Management)
   { key: "accounts", label: "Accounts", icon: BuildingIcon, path: "/accounts", section: "ADMINISTRATION" },
+  { key: "branches", label: "Branches", icon: BranchIcon, path: "/branches", section: "ADMINISTRATION" },
   { key: "technicians", label: "Technicians", icon: TechnicianIcon, path: "/technicians", section: "ADMINISTRATION" },
   { key: "roles", label: "Role Management", icon: ShieldIcon, path: "/roles", section: "ADMINISTRATION" },
 
@@ -328,6 +337,7 @@ export default function Sidebar({ children }) {
       templates: "templates",
       tally: "tally",
       accounts: "accounts",
+      branches: "branches",
       technicians: "technicians",
       roles: "roles",
       billing: "billing",
@@ -359,6 +369,7 @@ export default function Sidebar({ children }) {
     if (currentPath.startsWith("/technician/dashboard")) return "Technician Field Desk";
     if (currentPath.startsWith("/categories")) return "Category Master";
     if (currentPath.startsWith("/billing-details")) return "Billing Details Master";
+    if (currentPath.startsWith("/branches")) return "Branch Management";
     if (currentPath.startsWith("/technicians")) return "Technician Management";
     if (currentPath.startsWith("/invoices")) return "Invoice & Billing Management";
     if (currentPath.startsWith("/tickets")) return "Support Tickets";

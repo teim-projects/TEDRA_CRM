@@ -222,6 +222,12 @@ const LeadDetails = ({ open, onClose, leadId, baseApi, token, onViewHistory }) =
                   <span className="font-medium text-slate-600">Lead Source:</span>{" "}
                   <span className="text-slate-800">{getDisplayValue(lead.lead_source, leadSourceOptions)}</span>
                 </div>
+                <div>
+                  <span className="font-medium text-slate-600">Branch:</span>{" "}
+                  <span className="text-slate-800 font-medium">
+                    {lead.branch_details?.name || lead.branch_name || "—"}
+                  </span>
+                </div>
                 {lead.referred_by_customer_details && (
                   <div>
                     <span className="font-medium text-slate-600">Referred By Customer:</span>{" "}

@@ -125,6 +125,7 @@ export default function AddLeadForm({
   const CUSTOMER_API_URL = `${BASE_API}/lead/customer/?limit=100`;
   const STAFF_API_URL = `${BASE_API}/auth/staff/all/?exclude_technician=true`;
   const SITE_API_URL = `${BASE_API}/api/site/`;
+  const BRANCH_API_URL = `${BASE_API}/api/branch/?limit=100`;
 
   const states = useMemo(() => State.getStatesOfCountry("IN"), []);
   const indianStates = useMemo(() => {
@@ -164,6 +165,7 @@ export default function AddLeadForm({
     expected_budget: "",
     priority: "",
     assigned_executive: "",
+    branch: "",
     followup_date: "",
     pipeline_stage: "new_lead",
     status: "open",
@@ -205,9 +207,11 @@ export default function AddLeadForm({
   const [products, setProducts] = useState([]);
   const [staffOptions, setStaffOptions] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [branches, setBranches] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
+  const [loadingBranches, setLoadingBranches] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mobileError, setMobileError] = useState("");
 
@@ -352,6 +356,36 @@ export default function AddLeadForm({
     return () => controller.abort();
   }, [open, STAFF_API_URL, authToken]);
 
+  // Fetch branches
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoadingBranches(true);
+
+    fetch(BRANCH_API_URL, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        const items = Array.isArray(data) ? data : data.results ?? [];
+        setBranches(items);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Failed to fetch branches:", err);
+          setBranches([]);
+        }
+      })
+      .finally(() => setLoadingBranches(false));
+
+    return () => controller.abort();
+  }, [open, BRANCH_API_URL, authToken]);
+
   // Fetch existing customers for referral selection
   useEffect(() => {
     if (!open) return;
@@ -465,6 +499,7 @@ export default function AddLeadForm({
         expected_budget: lead.expected_budget || "",
         priority: lead.priority || "",
         assigned_executive: lead.assigned_executive || "",
+        branch: lead.branch || lead.branch_details?.id || "",
         followup_date: lead.followup_date || "",
         pipeline_stage: lead.pipeline_stage || "new_lead",
         status: lead.status || "open",
@@ -505,6 +540,7 @@ export default function AddLeadForm({
         expected_budget: "",
         priority: "",
         assigned_executive: !isAdmin && userInfo?.id && !isTechnicianRole(userInfo) ? userInfo.id : "",
+        branch: "",
         followup_date: "",
         pipeline_stage: "new_lead",
         status: "open",
@@ -870,6 +906,7 @@ export default function AddLeadForm({
         expected_budget: formData.expected_budget || "",
         priority: formData.priority,
         assigned_executive: formData.assigned_executive || null,
+        branch: formData.branch ? Number(formData.branch) : null,
         followup_date: formatDate(formData.followup_date),
         pipeline_stage: formData.pipeline_stage || "new_lead",
         requirement_details: formData.requirement_details || "",
@@ -1513,6 +1550,36 @@ export default function AddLeadForm({
                           {opt.name}
                         </option>
                       ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Branch
+                    </label>
+                    <select
+                      name="branch"
+                      value={formData.branch}
+                      onChange={handleChange}
+                      disabled={loadingBranches}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white h-[38px]"
+                    >
+                      <option value="">
+                        {loadingBranches ? "Loading branches..." : "Select Branch"}
+                      </option>
+                      {branches
+                        .filter(
+                          (b) =>
+                            b.is_active !== false ||
+                            String(b.id) === String(formData.branch)
+                        )
+                        .map((b) => (
+                          <option value={b.id} key={b.id}>
+                            {b.name}
+                            {b.city ? ` (${b.city})` : ""}
+                            {b.is_head_office ? " - HO" : ""}
+                          </option>
+                        ))}
                     </select>
                   </div>
 

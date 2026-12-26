@@ -228,6 +228,8 @@ export default function CustomerProjects() {
             fallbackNames={selectedProject.product}
             canEdit={false}
             valueLabel="Products Total"
+            showGst={true}
+            gstType={selectedProject.gst_type || "CGST_SGST"}
           />
 
           {/* Assigned Technicians & Project Executive */}

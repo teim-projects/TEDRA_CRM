@@ -23,17 +23,20 @@ class CustomerViewsets(viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter]
     search_fields = [
         'customer_code', 'name', 'contact_person', 'contact_number',
-        '=email', 'city', 'state', 'pin_code', 'gst_number'
+        '=email', 'city', 'state', 'pin_code', 'gst_number', 'branch__name'
     ]
 
     def get_queryset(self):
         user = self.request.user
         queryset = (
             Customer.objects.all()
-            .select_related("sales_executive", "sales_executive__role", "lead", "referred_by_customer")
+            .select_related("sales_executive", "sales_executive__role", "lead", "referred_by_customer", "branch")
             .prefetch_related("referred_leads", "projects")
             .order_by('-created_at')
         )
+        branch_id = self.request.query_params.get('branch')
+        if branch_id:
+            queryset = queryset.filter(branch_id=branch_id)
         if not can_view_all_module_records(user, 'customers'):
             queryset = queryset.filter(
                 Q(sales_executive=user) |
@@ -51,6 +54,9 @@ class CustomerViewsets(viewsets.ModelViewSet):
 
         if customer.lead:
             lead = customer.lead
+            if not customer.branch and lead.branch:
+                customer.branch = lead.branch
+                customer.save(update_fields=['branch'])
             lead.status = LeadStatus.CLOSE_WIN
             lead.is_converted = True
             lead.converted_to_customer = customer
@@ -358,7 +364,7 @@ class LeadViewSet(viewsets.ModelViewSet):
         "priority",
     ]
 
-    filterset_fields = ['assigned_executive', 'status', 'followup_date', 'priority', 'pipeline_stage', 'lead_source', 'referred_by_customer']
+    filterset_fields = ['assigned_executive', 'branch', 'status', 'followup_date', 'priority', 'pipeline_stage', 'lead_source', 'referred_by_customer']
     search_fields = [
         'company_name',
         'contact_person',
@@ -366,6 +372,7 @@ class LeadViewSet(viewsets.ModelViewSet):
         'email_address',
         'city',
         'state',
+        'branch__name',
     ]
 
     def perform_create(self, serializer):
@@ -406,6 +413,7 @@ class LeadViewSet(viewsets.ModelViewSet):
                 'created_by__role',
                 'converted_to_customer',
                 'referred_by_customer',
+                'branch',
             )
             .prefetch_related('followups', 'followups__site', 'followups__created_by', 'quotations')
             .annotate(
@@ -1173,6 +1181,9 @@ class LeadViewSet(viewsets.ModelViewSet):
             if not existing_customer.sales_executive and lead.assigned_executive:
                 existing_customer.sales_executive = lead.assigned_executive
                 updated_fields.append("sales_executive")
+            if not existing_customer.branch and lead.branch:
+                existing_customer.branch = lead.branch
+                updated_fields.append("branch")
             if (not existing_customer.project_value or existing_customer.project_value == 0) and lead.amount:
                 existing_customer.project_value = lead.amount
                 updated_fields.append("project_value")
@@ -1229,6 +1240,7 @@ class LeadViewSet(viewsets.ModelViewSet):
             "msme_number": lead.msme_number or "",
             "project_value": float(lead.amount) if lead.amount else None,
             "sales_executive": lead.assigned_executive_id,
+            "branch": lead.branch_id,
             "designation": "",
             "website": lead.linkedin_profile_url or "",
             "service_package": [],

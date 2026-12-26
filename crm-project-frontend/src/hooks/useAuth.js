@@ -12,6 +12,7 @@ const SYSTEM_MODULE_KEYS = [
   "amc",
   "terms",
   "accounts",
+  "branches",
   "roles",
   "templates",
   "tally",
@@ -33,7 +34,7 @@ function getDefaultPermissionsForRole(roleName) {
     if (norm === "admin" || norm === "superuser") {
       matrix[key] = { view: true, create: true, edit: true, delete: true };
     } else {
-      const isSystemAdminMod = key === "accounts" || key === "roles" || key === "technicians";
+      const isSystemAdminMod = key === "accounts" || key === "branches" || key === "roles" || key === "technicians";
       matrix[key] = { view: !isSystemAdminMod, create: false, edit: false, delete: false };
     }
   });

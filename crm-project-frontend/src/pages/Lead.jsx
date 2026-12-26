@@ -258,6 +258,7 @@ export default function Lead() {
         return {
           ...r,
           product: prodNames.join(", "),
+          branch_name: r.branch_details?.name || r.branch_name || "",
           date: r.enquiry_date || r.created_at || "",
           assign_to:
             r.assigned_executive_details?.full_name ||
@@ -528,6 +529,19 @@ export default function Lead() {
       className: "whitespace-nowrap"
     },
     {
+      key: "branch_name",
+      label: "Branch",
+      render: (r) => (
+        <span
+          className="text-slate-700 text-xs font-medium block max-w-[120px] truncate mx-auto"
+          title={r.branch_name || ""}
+        >
+          {r.branch_name || "-"}
+        </span>
+      ),
+      className: "min-w-[100px] max-w-[130px]"
+    },
+    {
       key: "status",
       label: "Status",
       render: (r) => (
@@ -697,6 +711,7 @@ export default function Lead() {
         : (r.product_interested || "-"),
       "Requirement Details": r.requirement_details || "-",
       "Lead Source": r.lead_source_display || r.lead_source || "-",
+      "Branch": r.branch_name || "-",
       "Priority": r.priority_display || r.priority || "-",
       "Industry Type": r.industry_type_display || r.industry_type || "-",
       "Expected Closure Date": formatExcelDate(r.expected_closure_date),

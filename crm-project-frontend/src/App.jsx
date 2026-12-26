@@ -20,6 +20,7 @@ const ProfileSection = lazy(() => import("./components/ProfileSection"));
 const ForgotPassword = lazy(() => import("./components/ForgotPassword"));
 const ResetPasswordConfirm = lazy(() => import("./components/ResetPasswordConfirm"));
 const Accounts = lazy(() => import("./pages/Accounts"));
+const Branches = lazy(() => import("./pages/Branches"));
 const Technicians = lazy(() => import("./pages/Technicians"));
 const Customer = lazy(() => import("./pages/Customer"));
 const Inventory = lazy(() => import("./pages/Inventory"));
@@ -278,6 +279,14 @@ function AppRoutes() {
         element={
           <ModuleProtectedRoute module="accounts">
             <Accounts />
+          </ModuleProtectedRoute>
+        }
+      />
+      <Route
+        path="/branches"
+        element={
+          <ModuleProtectedRoute module="branches">
+            <Branches />
           </ModuleProtectedRoute>
         }
       />

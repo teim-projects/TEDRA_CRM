@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Swal from "sweetalert2";
 import Select from "react-select";
-import CreatableSelect from "react-select/creatable";
 import { State, City } from "country-state-city";
 import { RxCross2 } from "react-icons/rx";
 import { getValidAccessToken } from "../../utils/authUtils";
+import ProductPricingEditor, {
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "../common/ProductPricingEditor";
 import {
   EMPTY_MODEL_DETAILS,
   pickModelDetails,
@@ -191,6 +194,7 @@ export default function AddSiteModal({
     ...EMPTY_MODEL_DETAILS,
   });
 
+  const [productItems, setProductItems] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -237,6 +241,13 @@ export default function AddSiteModal({
           status: initialData.status || "Active",
           ...pickModelDetails(initialData),
         });
+        setProductItems(
+          normalizeProductItemsForForm(
+            initialData.product_items,
+            initialProducts,
+            availableProducts
+          )
+        );
       } else {
         setFormData({
           name: "",
@@ -253,15 +264,40 @@ export default function AddSiteModal({
           status: "Active",
           ...EMPTY_MODEL_DETAILS,
         });
+        setProductItems([]);
       }
     }
   }, [open, customer, initialData]);
+
+  useEffect(() => {
+    if (!open || !initialData || availableProducts.length === 0) return;
+    setProductItems((prev) => {
+      if (prev.length > 0 && prev.some((it) => Number(it.price || 0) > 0)) {
+        return prev;
+      }
+      return normalizeProductItemsForForm(
+        initialData.product_items,
+        initialData.products,
+        availableProducts
+      );
+    });
+  }, [open, initialData, availableProducts]);
 
   if (!open) return null;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleProductItemsChange = (nextItems, nextTotal) => {
+    setProductItems(nextItems);
+    const names = nextItems.map((it) => String(it?.name || "").trim()).filter(Boolean);
+    setFormData((prev) => ({
+      ...prev,
+      products: names,
+      amount: nextTotal > 0 ? String(nextTotal) : nextItems.length === 0 && prev.products?.length > 0 ? "" : prev.amount,
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -280,6 +316,9 @@ export default function AddSiteModal({
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
 
+    const cleanItems = sanitizeProductItemsForPayload(productItems);
+    const productNames = cleanItems.map((it) => it.name).filter(Boolean);
+
     const payload = {
       name: formData.name.trim(),
       customer: customer?.id || null,
@@ -287,7 +326,8 @@ export default function AddSiteModal({
       site_type: formData.site_type,
       capacity_cars: formData.capacity_cars !== "" ? parseInt(formData.capacity_cars, 10) : 0,
       amount: formData.amount !== "" ? parseFloat(formData.amount) : 0.0,
-      products: Array.isArray(formData.products) ? formData.products : [],
+      products: productNames.length > 0 ? productNames : Array.isArray(formData.products) ? formData.products : [],
+      product_items: cleanItems,
       address: formData.address.trim(),
       state: formData.state.trim(),
       city: formData.city.trim(),
@@ -390,37 +430,41 @@ export default function AddSiteModal({
                 />
               </div>
 
-              {/* Products / Systems Installed at this Site */}
-              <div className="space-y-1 md:col-span-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Products / Systems Installed at this Site
-                  </label>
-                  {loadingProducts && (
-                    <span className="text-[10px] text-blue-500 font-medium animate-pulse">Loading products...</span>
-                  )}
-                </div>
-                <CreatableSelect
-                  isMulti
-                  options={productSelectOptions}
-                  value={(formData.products || []).map((p) => {
-                    const match = productSelectOptions.find(
-                      (opt) => opt.value === p || opt.label === p
-                    );
-                    return match || { value: p, label: p };
-                  })}
-                  onChange={(selected) => {
-                    const values = selected ? selected.map((s) => s.value || s.label) : [];
-                    setFormData((prev) => ({ ...prev, products: values }));
-                  }}
-                  placeholder="Select or type parking products installed at this site..."
-                  styles={creatableMultiSelectStyles}
-                  isLoading={loadingProducts}
-                  noOptionsMessage={() => "No products found"}
+              {/* Products & Pricing Installed at this Site */}
+              <div className="md:col-span-2">
+                <ProductPricingEditor
+                  catalogProducts={availableProducts}
+                  value={productItems}
+                  onChange={handleProductItemsChange}
+                  label="Products / Systems Installed at this Site"
                 />
-                <p className="text-[10px] text-slate-400">
-                  Select existing product models or type custom systems and press Enter.
-                </p>
+                {loadingProducts && (
+                  <span className="text-[10px] text-blue-500 font-medium animate-pulse mt-1 inline-block">
+                    Loading products...
+                  </span>
+                )}
+              </div>
+
+              {/* Site Amount / Value */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Site Amount / Value (₹)
+                  </label>
+                  <span className="text-[10px] text-emerald-600 font-medium">
+                    Auto-total (Editable)
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  name="amount"
+                  value={formData.amount}
+                  onChange={handleChange}
+                  placeholder="Auto-calculated from products or enter manually"
+                  min="0"
+                  step="0.01"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
+                />
               </div>
 
               {/* Parking System / Site Type */}
@@ -454,23 +498,6 @@ export default function AddSiteModal({
                   onChange={handleChange}
                   placeholder="e.g. 50"
                   min="0"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
-                />
-              </div>
-
-              {/* Site Amount / Value */}
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-600">
-                  Site Amount / Value (₹)
-                </label>
-                <input
-                  type="number"
-                  name="amount"
-                  value={formData.amount}
-                  onChange={handleChange}
-                  placeholder="e.g. 1500000"
-                  min="0"
-                  step="0.01"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                 />
               </div>

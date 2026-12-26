@@ -596,6 +596,16 @@ export default function AdvancedTableFilter({
       upi_id: "UPI ID",
       is_default: "Primary Account",
       primary_status: "Primary Account",
+      branch_code: "Branch Code",
+      primary_contact: "Primary Contact",
+      secondary_contact: "Secondary Contact",
+      state_code: "State Code",
+      gst_no: "GST Number",
+      company_pan: "Company PAN",
+      msme_number: "MSME Number",
+      is_head_office: "Head Office",
+      status_text: "Status",
+      location_display: "City & State",
     };
 
     if (labelMap[field]) return labelMap[field];

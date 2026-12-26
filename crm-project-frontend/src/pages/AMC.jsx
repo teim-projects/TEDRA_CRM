@@ -27,6 +27,7 @@ import {
   MdEdit,
   MdMail,
   MdPrint,
+  MdDownload,
   MdCalendarMonth,
   MdViewList,
 } from "react-icons/md";
@@ -34,6 +35,7 @@ import Swal from "sweetalert2";
 import SendMessageModal from "../components/templates/SendMessageModal";
 import { useUserRole } from "../hooks/useAuth";
 import { isAmcVisitRecord } from "../utils/serviceDateUtils";
+import { openAmcHtmlPreview, downloadAmcReportPdf } from "../utils/amcPdf";
 
 const BASE_API = import.meta.env.VITE_BASE_API_URL ?? "http://127.0.0.1:8000";
 
@@ -293,6 +295,11 @@ export default function AMC() {
       setRows(normalized);
       setTotalCount(normalized.length);
       setTotalPages(Math.max(1, Math.ceil(normalized.length / itemsPerPage)));
+      setViewingAMC((prev) => {
+        if (!prev) return prev;
+        const fresh = normalized.find((r) => String(r.id) === String(prev.id));
+        return fresh || prev;
+      });
     } catch (err) {
       console.error("Fetch AMC error:", err);
       setError(err.message || String(err));
@@ -641,53 +648,24 @@ export default function AMC() {
   ];
 
   const handlePrintAMC = useCallback(async (row, cycleObj = null) => {
-    const viewWindow = window.open("", "_blank");
-    if (viewWindow) {
-      viewWindow.document.open();
-      viewWindow.document.write(`
-        <!doctype html>
-        <html>
-          <head><title>Loading AMC Contract...</title></head>
-          <body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#334155;">
-            <div style="text-align:center;">
-              <div style="width:40px;height:40px;margin:0 auto 12px;border:4px solid #e2e8f0;border-top-color:#0b74b8;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
-              <div style="font-size:14px;font-weight:500;">Loading AMC contract...</div>
-            </div>
-            <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
-          </body>
-        </html>
-      `);
-      viewWindow.document.close();
-    }
+    await openAmcHtmlPreview({
+      apiBase: BASE_API,
+      amcId: row.id,
+      cycleId: cycleObj?.id || null,
+      token,
+    });
+  }, [token]);
 
-    try {
-      const cycleQuery = cycleObj?.id ? `?cycle_id=${cycleObj.id}` : "";
-      const response = await fetch(`${API_URL}${row.id}/html/${cycleQuery}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: Failed to load AMC view`);
-      }
-      const htmlContent = await response.text();
-      if (viewWindow && !viewWindow.closed) {
-        viewWindow.document.open();
-        viewWindow.document.write(htmlContent);
-        viewWindow.document.close();
-      } else {
-        const blob = new Blob([htmlContent], { type: "text/html" });
-        window.open(URL.createObjectURL(blob), "_blank");
-      }
-    } catch (err) {
-      if (viewWindow && !viewWindow.closed) {
-        viewWindow.close();
-      }
-      Swal.fire({
-        icon: "error",
-        title: "Error",
-        text: err.message || "Failed to open AMC contract view",
-      });
-    }
-  }, [API_URL, token]);
+  const handleDownloadAMCPDF = useCallback(async (row, cycleObj = null) => {
+    await downloadAmcReportPdf({
+      apiBase: BASE_API,
+      amcId: row.id,
+      contractCode: row.contract_id,
+      cycleId: cycleObj?.id || null,
+      cycleNumber: cycleObj?.cycle_number || null,
+      token,
+    });
+  }, [token]);
 
   const actionsRenderer = (row) => (
     <div className="flex items-center justify-center gap-1.5 py-0 whitespace-nowrap">
@@ -748,6 +726,15 @@ export default function AMC() {
         title="Print / View AMC PDF"
       >
         <MdPrint />
+      </button>
+
+      {/* Download AMC Report PDF */}
+      <button
+        onClick={() => handleDownloadAMCPDF(row)}
+        className="p-1 bg-slate-100 hover:bg-green-100 text-slate-600 hover:text-green-700 rounded transition-all duration-150 text-sm shadow-xs cursor-pointer"
+        title="Download AMC Report (PDF)"
+      >
+        <MdDownload />
       </button>
 
       {/* Send Message */}
@@ -917,6 +904,17 @@ export default function AMC() {
                             >
                               <MdPrint size={14} className="text-indigo-600" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownloadAMCPDF(row, item);
+                              }}
+                              className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                              title={`Download AMC Report (PDF) for Cycle #${item.cycle_number}`}
+                            >
+                              <MdDownload size={14} className="text-emerald-600" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -929,7 +927,7 @@ export default function AMC() {
         </td>
       </tr>
     );
-  }, [openRow, formatDate, setViewingCycleVisits, handlePrintAMC]);
+  }, [openRow, formatDate, setViewingCycleVisits, handlePrintAMC, handleDownloadAMCPDF]);
 
   const getCurrentPageData = () => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -1197,7 +1195,19 @@ export default function AMC() {
           setShowForm(false);
           setEditingAMC(null);
         }}
-        onSuccess={() => fetchData()}
+        onSuccess={(savedData) => {
+          if (savedData?.id) {
+            setViewingAMC((prev) =>
+              prev && String(prev.id) === String(savedData.id)
+                ? { ...prev, ...savedData }
+                : prev
+            );
+            if (viewingAMC && String(viewingAMC.id) === String(savedData.id)) {
+              fetchContractServices(savedData.id);
+            }
+          }
+          fetchData();
+        }}
         amcContract={editingAMC}
         token={token}
         baseUrl={BASE_API}
@@ -1257,7 +1267,10 @@ export default function AMC() {
           setShowRenewModal(false);
           setRenewingAMC(null);
         }}
-        onSuccess={() => fetchData()}
+        onSuccess={() => {
+          if (viewingAMC?.id) fetchContractServices(viewingAMC.id);
+          fetchData();
+        }}
         amcContract={renewingAMC}
         token={token}
         baseUrl={BASE_API}

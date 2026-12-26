@@ -21,6 +21,7 @@ import {
   MdOutlineRemoveRedEye,
   MdHistory,
   MdPrint,
+  MdDownload,
 } from "react-icons/md";
 import { FaWhatsapp } from "react-icons/fa";
 import SendMessageModal from "../templates/SendMessageModal";
@@ -28,6 +29,7 @@ import EditVisitModal from "./EditVisitModal";
 import CycleVisitsModal from "./CycleVisitsModal";
 import ProductsPricingCard from "../common/ProductsPricingCard";
 import { isServiceDue, formatDisplayDate } from "../../utils/serviceDateUtils";
+import { openAmcHtmlPreview, downloadAmcReportPdf } from "../../utils/amcPdf";
 
 export default function AMCDetailView({
   amc,
@@ -61,12 +63,14 @@ export default function AMCDetailView({
   const [selectedCycleId, setSelectedCycleId] = useState("all");
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [savedProductItems, setSavedProductItems] = useState(null);
+  const [savedGstType, setSavedGstType] = useState(null);
 
   const AMC_BASE_API = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
   useEffect(() => {
     setSavedProductItems(null);
-  }, [amc?.id, amc?.product_items]);
+    setSavedGstType(null);
+  }, [amc?.id, amc?.product_items, amc?.gst_type]);
 
   useEffect(() => {
     if (!AMC_BASE_API || !token) return;
@@ -80,25 +84,31 @@ export default function AMCDetailView({
       .catch(() => {});
   }, [AMC_BASE_API, token]);
 
-  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+  const handleSaveProductPricing = async (cleanItems, totalAmount, meta = {}) => {
+    const nextGstType = meta?.gstType || savedGstType || amc?.gst_type || "CGST_SGST";
+    const subtotal =
+      meta?.subtotal !== undefined ? meta.subtotal : totalAmount;
+    const gstTotal =
+      meta?.gstSummary?.gstTotal !== undefined ? meta.gstSummary.gstTotal : 0;
     const hasTax = Boolean(
       amc?.has_extra_tax ||
         amc?.tax_type ||
-        Number(amc?.tax_value || 0) > 0 ||
-        Number(amc?.tax_amount || 0) > 0
+        Number(amc?.tax_value || 0) > 0
     );
     const taxVal = Math.max(0, Number(amc?.tax_value || 0));
-    const computedTax = hasTax
+    const computedExtraTax = hasTax
       ? amc?.tax_mode === "fixed"
         ? Math.round(taxVal * 100) / 100
-        : Math.round(((totalAmount * taxVal) / 100) * 100) / 100
+        : Math.round(((subtotal * taxVal) / 100) * 100) / 100
       : 0;
-    const finalAnnual = Math.round((totalAmount + computedTax) * 100) / 100;
+    const combinedTax = Math.round((gstTotal + computedExtraTax) * 100) / 100;
+    const finalAnnual = Math.round((subtotal + combinedTax) * 100) / 100;
     const payload = {
       product_items: cleanItems,
       product: cleanItems.map((it) => it.name).join(", "),
-      ...(hasTax ? { tax_amount: computedTax } : {}),
-      ...(totalAmount > 0 ? { annual_value: finalAnnual } : {}),
+      gst_type: nextGstType,
+      tax_amount: combinedTax,
+      ...(subtotal > 0 ? { annual_value: finalAnnual } : {}),
     };
     const res = await fetch(`${AMC_BASE_API}/amc/contracts/${amc.id}/`, {
       method: "PATCH",
@@ -114,6 +124,7 @@ export default function AMCDetailView({
     }
     const updated = await res.json();
     setSavedProductItems(updated.product_items || cleanItems);
+    setSavedGstType(updated.gst_type || nextGstType);
     if (typeof onAmcUpdated === "function") {
       onAmcUpdated(updated);
     }
@@ -123,6 +134,28 @@ export default function AMCDetailView({
   };
 
   const navigate = useNavigate();
+
+  const handleViewAMCPdf = async (cycleObj = null) => {
+    if (!amc?.id) return;
+    await openAmcHtmlPreview({
+      apiBase: AMC_BASE_API,
+      amcId: amc.id,
+      cycleId: cycleObj?.id || null,
+      token,
+    });
+  };
+
+  const handleDownloadAMCReport = async (cycleObj = null) => {
+    if (!amc?.id) return;
+    await downloadAmcReportPdf({
+      apiBase: AMC_BASE_API,
+      amcId: amc.id,
+      contractCode: amc.contract_id,
+      cycleId: cycleObj?.id || null,
+      cycleNumber: cycleObj?.cycle_number || null,
+      token,
+    });
+  };
 
   if (!amc) {
     return (
@@ -650,6 +683,22 @@ export default function AMCDetailView({
                 title="Open Email Composer"
               >
                 <MdMail size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewAMCPdf(activeCycle)}
+                className="p-1 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors cursor-pointer"
+                title="View AMC PDF"
+              >
+                <MdPrint size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadAMCReport(activeCycle)}
+                className="p-1 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                title="Download AMC Report (PDF)"
+              >
+                <MdDownload size={14} />
               </button>
               {canEdit && (
                 <button
@@ -1367,38 +1416,19 @@ export default function AMCDetailView({
                             </button>
                             <button
                               type="button"
-                              onClick={async () => {
-                                const viewWindow = window.open("", "_blank");
-                                if (viewWindow) {
-                                  viewWindow.document.open();
-                                  viewWindow.document.write(
-                                    '<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:system-ui,sans-serif;background:#f8fafc;color:#334155;">Loading AMC contract...</body></html>'
-                                  );
-                                  viewWindow.document.close();
-                                }
-                                try {
-                                  const cleanApi = (baseApi || import.meta.env.VITE_BASE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
-                                  const res = await fetch(`${cleanApi}/lead/amc/contracts/${amc.id}/html/?cycle_id=${c.id}`, {
-                                    headers: token ? { Authorization: `Bearer ${token}` } : {},
-                                  });
-                                  if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to load AMC view`);
-                                  const htmlContent = await res.text();
-                                  if (viewWindow && !viewWindow.closed) {
-                                    viewWindow.document.open();
-                                    viewWindow.document.write(htmlContent);
-                                    viewWindow.document.close();
-                                  } else {
-                                    window.open(URL.createObjectURL(new Blob([htmlContent], { type: "text/html" })), "_blank");
-                                  }
-                                } catch (err) {
-                                  if (viewWindow && !viewWindow.closed) viewWindow.close();
-                                  Swal.fire({ icon: "error", title: "Error", text: err.message || "Failed to open AMC preview" });
-                                }
-                              }}
+                              onClick={() => handleViewAMCPdf(c)}
                               className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               title={`Preview / Print PDF for Cycle #${c.cycle_number}`}
                             >
                               <MdPrint size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadAMCReport(c)}
+                              className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                              title={`Download AMC Report (PDF) for Cycle #${c.cycle_number}`}
+                            >
+                              <MdDownload size={13} />
                             </button>
                           </div>
                         </div>
@@ -1432,6 +1462,8 @@ export default function AMCDetailView({
               canEdit={canEdit}
               onSave={handleSaveProductPricing}
               valueLabel="Contract Products Total"
+              showGst={true}
+              gstType={savedGstType ?? safeAmc?.gst_type ?? "CGST_SGST"}
               taxInfo={{
                 amc_type: safeAmc?.amc_type,
                 has_extra_tax: safeAmc?.has_extra_tax,

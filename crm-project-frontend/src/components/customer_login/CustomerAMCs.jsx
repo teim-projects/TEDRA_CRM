@@ -210,6 +210,8 @@ export default function CustomerAMCs() {
             fallbackNames={selectedAmc.product}
             canEdit={false}
             valueLabel="Contract Products Total"
+            showGst={true}
+            gstType={selectedAmc.gst_type || "CGST_SGST"}
             taxInfo={{
               amc_type: selectedAmc.amc_type,
               has_extra_tax: selectedAmc.has_extra_tax,

@@ -5,7 +5,10 @@ import { CitySelect, StateSelect, GetState, GetCity } from "react-country-state-
 import "react-country-state-city/dist/react-country-state-city.css";
 import { State, City } from "country-state-city";
 import Select from "react-select";
-import CreatableSelect from "react-select/creatable";
+import ProductPricingEditor, {
+  normalizeProductItemsForForm,
+  sanitizeProductItemsForPayload,
+} from "../common/ProductPricingEditor";
 import {
   MdAdd,
   MdDelete,
@@ -87,6 +90,7 @@ const initialSiteForm = {
   capacity_cars: "",
   amount: "",
   products: [],
+  product_items: [],
   state: "",
   city: "",
   address: "",
@@ -114,6 +118,7 @@ export default function AddCustomerForm({
   const PRODUCT_API_URL = `${BASE_API}/product/products/`;
   const STAFF_API_URL = `${BASE_API}/auth/staff/all/?exclude_technician=true`;
   const SITE_API_URL = `${BASE_API}/api/site/`;
+  const BRANCH_API_URL = `${BASE_API}/api/branch/?limit=100`;
 
   const [formData, setFormData] = useState({
     customer_code: "",
@@ -130,9 +135,8 @@ export default function AddCustomerForm({
     gst_number: "",
     pan_number: "",
     msme_number: "",
-    payment_terms: "",
-    project_value: "",
     sales_executive: "",
+    branch: "",
     amc_start_date: "",
     amc_end_date: "",
     customer_status: "prospect",
@@ -149,6 +153,8 @@ export default function AddCustomerForm({
   const [leadFound, setLeadFound] = useState(null);
   const [staffOptions, setStaffOptions] = useState([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
+  const [branches, setBranches] = useState([]);
+  const [loadingBranches, setLoadingBranches] = useState(false);
 
   // Billing address state & city ids
   const INDIA_ID = 101;
@@ -186,14 +192,6 @@ export default function AddCustomerForm({
     { id: "education", name: "Education" },
     { id: "real_estate", name: "Real Estate" },
     { id: "other", name: "Other" },
-  ];
-
-  const paymentTermsOptions = [
-    { id: "advance", name: "Advance" },
-    { id: "partial", name: "Partial" },
-    { id: "credit", name: "Credit" },
-    { id: "milestone", name: "Milestone" },
-    { id: "upon_completion", name: "Upon Completion" },
   ];
 
   const customerStatusOptions = [
@@ -248,6 +246,36 @@ export default function AddCustomerForm({
 
     return () => controller.abort();
   }, [open, STAFF_API_URL, token]);
+
+  // Fetch Branches
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoadingBranches(true);
+
+    fetch(BRANCH_API_URL, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        const items = Array.isArray(data) ? data : data.results ?? [];
+        setBranches(items);
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Failed to fetch branches:", err);
+          setBranches([]);
+        }
+      })
+      .finally(() => setLoadingBranches(false));
+
+    return () => controller.abort();
+  }, [open, BRANCH_API_URL, token]);
 
   // Fetch Products
   useEffect(() => {
@@ -307,16 +335,6 @@ export default function AddCustomerForm({
       }));
   }, [products]);
 
-  // Automatically sync project_value to totalSitesAmount if sites exist
-  useEffect(() => {
-    if (totalSitesAmount > 0) {
-      setFormData((prev) => ({
-        ...prev,
-        project_value: String(totalSitesAmount),
-      }));
-    }
-  }, [totalSitesAmount]);
-
   // Load customer data when editing
   useEffect(() => {
     if (!customer || !open) return;
@@ -340,9 +358,8 @@ export default function AddCustomerForm({
       gst_number: customer.gst_number || "",
       pan_number: customer.pan_number || customer.pan || "",
       msme_number: customer.msme_number || "",
-      payment_terms: customer.payment_terms || "",
-      project_value: customer.project_value || "",
       sales_executive: customer.sales_executive || "",
+      branch: customer.branch || customer.branch_details?.id || "",
       amc_start_date: customer.amc_start_date || "",
       amc_end_date: customer.amc_end_date || "",
       customer_status: customer.customer_status || "prospect",
@@ -425,9 +442,8 @@ export default function AddCustomerForm({
         gst_number: "",
         pan_number: "",
         msme_number: "",
-        payment_terms: "",
-        project_value: "",
         sales_executive: !isAdmin && userInfo?.id && !isTechnicianRole(userInfo) ? userInfo.id : "",
+        branch: "",
         amc_start_date: "",
         amc_end_date: "",
         customer_status: "prospect",
@@ -514,6 +530,7 @@ export default function AddCustomerForm({
           ? lead.industry_type
           : prev.industry_category_other || "",
         lead_source: lead.lead_source || prev.lead_source,
+        branch: lead.branch || lead.branch_details?.id || prev.branch,
         lead: lead.id,
         gst_number: lead.gst_number || prev.gst_number,
         pan_number: lead.pan_number || prev.pan_number,
@@ -562,6 +579,8 @@ export default function AddCustomerForm({
       return;
     }
 
+    const cleanItems = sanitizeProductItemsForPayload(siteForm.product_items || []);
+    const derivedNames = cleanItems.map((it) => it.name).filter(Boolean);
     const siteObj = {
       ...siteForm,
       name: siteForm.name.trim(),
@@ -570,7 +589,8 @@ export default function AddCustomerForm({
         siteForm.capacity_cars !== "" && siteForm.capacity_cars !== null
           ? siteForm.capacity_cars
           : "",
-      products: Array.isArray(siteForm.products) ? siteForm.products : [],
+      product_items: cleanItems,
+      products: derivedNames.length > 0 ? derivedNames : (Array.isArray(siteForm.products) ? siteForm.products : []),
     };
 
     if (editingSiteIndex !== null) {
@@ -588,14 +608,35 @@ export default function AddCustomerForm({
 
   const handleEditSite = (index) => {
     const target = sitesList[index];
+    const normalizedItems = normalizeProductItemsForForm(
+      target.product_items,
+      target.products,
+      products
+    );
     setSiteForm({
       ...initialSiteForm,
       ...target,
       ...pickModelDetails(target),
       products: Array.isArray(target.products) ? target.products : [],
+      product_items: normalizedItems,
     });
     setEditingSiteIndex(index);
     setShowSiteForm(true);
+  };
+
+  const handleSiteProductItemsChange = (nextItems, nextTotal) => {
+    const names = nextItems.map((it) => String(it?.name || "").trim()).filter(Boolean);
+    setSiteForm((prev) => ({
+      ...prev,
+      product_items: nextItems,
+      products: names,
+      amount:
+        nextTotal > 0
+          ? String(nextTotal)
+          : nextItems.length === 0 && (prev.product_items?.length > 0 || prev.products?.length > 0)
+          ? ""
+          : prev.amount,
+    }));
   };
 
   const handleDeleteSite = (index) => {
@@ -704,14 +745,8 @@ export default function AddCustomerForm({
         pan_number: formData.pan_number?.trim().toUpperCase() || "",
         msme_number: formData.msme_number?.trim() || "",
         product_purchased: productPurchasedPayload,
-        payment_terms: formData.payment_terms || "",
-        project_value:
-          calculatedTotalAmount > 0
-            ? calculatedTotalAmount
-            : formData.project_value
-            ? parseFloat(formData.project_value)
-            : null,
         sales_executive: formData.sales_executive || null,
+        branch: formData.branch ? Number(formData.branch) : null,
         customer_status: formData.customer_status || "prospect",
         billing_address: formData.billing_address?.trim() || "",
         city: formData.city?.trim() || "",
@@ -777,6 +812,7 @@ export default function AddCustomerForm({
                 : 0,
             amount: site.amount !== "" && site.amount !== null ? parseFloat(site.amount) : 0.0,
             products: Array.isArray(site.products) ? site.products : [],
+            product_items: sanitizeProductItemsForPayload(site.product_items || []),
             state: site.state || "",
             city: site.city || "",
             address: site.address || "",
@@ -1137,42 +1173,6 @@ export default function AddCustomerForm({
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-600">Payment Terms</label>
-                    <select
-                      name="payment_terms"
-                      value={formData.payment_terms}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
-                    >
-                      <option value="">Select Payment Terms</option>
-                      {paymentTermsOptions.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Total Project Value (₹)
-                      {totalSitesAmount > 0 && (
-                        <span className="text-[10px] text-emerald-600 font-normal ml-2">
-                          (Auto-calculated from {sitesList.length} site{sitesList.length !== 1 ? "s" : ""})
-                        </span>
-                      )}
-                    </label>
-                    <input
-                      name="project_value"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
-                      type="number"
-                      value={formData.project_value}
-                      onChange={handleChange}
-                      placeholder={totalSitesAmount > 0 ? String(totalSitesAmount) : "Amount in ₹"}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
                     <label className="block text-xs font-semibold text-slate-600">
                       Sales Executive
                       {!isAdmin && (
@@ -1205,6 +1205,34 @@ export default function AddCustomerForm({
                               "My Account"}
                           </option>
                         )}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-600">Branch</label>
+                    <select
+                      name="branch"
+                      value={formData.branch}
+                      onChange={handleChange}
+                      disabled={loadingBranches}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white cursor-pointer"
+                    >
+                      <option value="">
+                        {loadingBranches ? "Loading branches..." : "Select Branch"}
+                      </option>
+                      {branches
+                        .filter(
+                          (b) =>
+                            b.is_active !== false ||
+                            String(b.id) === String(formData.branch)
+                        )
+                        .map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                            {b.city ? ` (${b.city})` : ""}
+                            {b.is_head_office ? " - HO" : ""}
+                          </option>
+                        ))}
                     </select>
                   </div>
 
@@ -1352,11 +1380,26 @@ export default function AddCustomerForm({
                         </div>
                       </div>
 
-                      {/* Site Amount */}
-                      <div className="space-y-1">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          Site Amount (₹)
-                        </label>
+                      {/* Products & Pricing for this site */}
+                      <div className="sm:col-span-2">
+                        <ProductPricingEditor
+                          catalogProducts={products}
+                          value={siteForm.product_items || []}
+                          onChange={handleSiteProductItemsChange}
+                          label="Products / Services Installed at this Site"
+                        />
+                      </div>
+
+                      {/* Site Amount / Value (Auto-total, Editable) */}
+                      <div className="space-y-1 sm:col-span-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-semibold text-slate-600">
+                            Site Amount / Value (₹)
+                          </label>
+                          <span className="text-[10px] text-emerald-600 font-medium">
+                            Auto-total from products (Editable)
+                          </span>
+                        </div>
                         <div className="relative">
                           <input
                             type="number"
@@ -1366,40 +1409,13 @@ export default function AddCustomerForm({
                             onChange={(e) =>
                               setSiteForm((prev) => ({ ...prev, amount: e.target.value }))
                             }
-                            placeholder="e.g. 2500000"
+                            placeholder="Auto-calculated from products or enter manually"
                             className="w-full pl-7 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-blue-500 bg-white"
                           />
                           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">
                             ₹
                           </span>
                         </div>
-                      </div>
-
-                      {/* Products for this site */}
-                      <div className="space-y-1 sm:col-span-2">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          Products / Services Installed at this Site
-                        </label>
-                        <CreatableSelect
-                          isMulti
-                          options={productSelectOptions}
-                          value={(siteForm.products || []).map((p) => {
-                            const match = productSelectOptions.find(
-                              (opt) => opt.value === p || opt.label === p
-                            );
-                            return match || { value: p, label: p };
-                          })}
-                          onChange={(selected) => {
-                            const values = selected
-                              ? selected.map((s) => s.value || s.label)
-                              : [];
-                            setSiteForm((prev) => ({ ...prev, products: values }));
-                          }}
-                          placeholder="Select parking models installed at this site..."
-                          styles={customSelectStyles}
-                          isLoading={loadingProducts}
-                          noOptionsMessage={() => "No products found"}
-                        />
                       </div>
 
                       {/* State */}
@@ -1606,16 +1622,26 @@ export default function AddCustomerForm({
                           </div>
 
                           {/* Products */}
-                          {Array.isArray(site.products) && site.products.length > 0 && (
+                          {((Array.isArray(site.product_items) && site.product_items.length > 0) ||
+                            (Array.isArray(site.products) && site.products.length > 0)) && (
                             <div className="flex flex-wrap gap-1 pt-0.5">
-                              {site.products.map((p, pIdx) => (
-                                <span
-                                  key={pIdx}
-                                  className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-blue-50 text-blue-700 border border-blue-100"
-                                >
-                                  {p}
-                                </span>
-                              ))}
+                              {(Array.isArray(site.product_items) && site.product_items.length > 0
+                                ? site.product_items
+                                : site.products
+                              ).map((p, pIdx) => {
+                                const label =
+                                  typeof p === "object" && p !== null
+                                    ? `${p.name || p.product || "-"}${p.quantity > 1 ? ` ×${p.quantity}` : ""}${Number(p.price) > 0 ? ` (₹${Number(p.price).toLocaleString("en-IN")})` : ""}`
+                                    : String(p);
+                                return (
+                                  <span
+                                    key={pIdx}
+                                    className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-blue-50 text-blue-700 border border-blue-100"
+                                  >
+                                    {label}
+                                  </span>
+                                );
+                              })}
                             </div>
                           )}
 

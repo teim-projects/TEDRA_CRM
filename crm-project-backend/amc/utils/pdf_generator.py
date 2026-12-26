@@ -94,9 +94,154 @@ def build_amc_pdf_context(amc, cycle_id=None):
     raw_val = getattr(source, 'annual_value', None)
     if raw_val is None:
         raw_val = amc.annual_value or Decimal('0.00')
-    basic_amount = Decimal(str(raw_val or '0.00')).quantize(Decimal('0.01'))
-    gst_amount = (basic_amount * Decimal('0.18')).quantize(Decimal('0.01'))
-    total_amount = (basic_amount + gst_amount).quantize(Decimal('0.01'))
+    raw_annual_val = Decimal(str(raw_val or '0.00')).quantize(Decimal('0.01'))
+
+    raw_product = (amc.product or '').strip()
+    product_items = getattr(amc, 'product_items', None)
+    product_list = []
+    product_breakdown = []
+    gst_type = (getattr(amc, 'gst_type', None) or 'CGST_SGST').strip().upper()
+    if gst_type not in ('CGST_SGST', 'IGST', 'NO_GST'):
+        gst_type = 'CGST_SGST'
+
+    any_item_has_gst = False
+    products_subtotal = Decimal('0.00')
+    products_gst_total = Decimal('0.00')
+
+    if isinstance(product_items, list) and len(product_items) > 0:
+        for pi in product_items:
+            if isinstance(pi, dict):
+                name = (pi.get('product_name') or pi.get('name') or '').strip()
+                if not name:
+                    continue
+                product_list.append(name)
+                try:
+                    raw_qty = pi.get('quantity') if pi.get('quantity') is not None else pi.get('qty', 1)
+                    qty_num = Decimal(str(raw_qty or 1))
+                    if qty_num <= 0:
+                        qty_num = Decimal('1')
+                except Exception:
+                    qty_num = Decimal('1')
+                try:
+                    raw_price = pi.get('price') if pi.get('price') is not None else pi.get('unit_price', 0)
+                    unit_price = Decimal(str(raw_price or '0.00')).quantize(Decimal('0.01'))
+                except Exception:
+                    unit_price = Decimal('0.00')
+
+                row_basic = (qty_num * unit_price).quantize(Decimal('0.01'))
+                has_gst_key = pi.get('gst_percentage') not in ('', None) or pi.get('gst_percent') not in ('', None)
+                if has_gst_key:
+                    any_item_has_gst = True
+                    raw_pct = pi.get('gst_percentage') if pi.get('gst_percentage') not in ('', None) else pi.get('gst_percent', 0)
+                    try:
+                        item_gst_pct = Decimal(str(raw_pct or 0)).quantize(Decimal('0.01'))
+                    except Exception:
+                        item_gst_pct = Decimal('0.00')
+                else:
+                    item_gst_pct = Decimal('0.00')
+
+                if gst_type == 'NO_GST':
+                    eff_pct = Decimal('0.00')
+                else:
+                    eff_pct = item_gst_pct
+
+                row_gst = (row_basic * eff_pct / Decimal('100')).quantize(Decimal('0.01'))
+                row_total = (row_basic + row_gst).quantize(Decimal('0.01'))
+                products_subtotal += row_basic
+                products_gst_total += row_gst
+
+                qty_display = int(qty_num) if qty_num == qty_num.to_integral_value() else float(qty_num)
+                pct_display = int(eff_pct) if eff_pct == eff_pct.to_integral_value() else float(eff_pct)
+
+                product_breakdown.append({
+                    'name': name,
+                    'quantity': qty_display,
+                    'unit_price': unit_price,
+                    'basic_amount': row_basic,
+                    'gst_percentage': pct_display,
+                    'gst_amount': row_gst,
+                    'total_amount': row_total,
+                })
+            elif str(pi).strip():
+                product_list.append(str(pi).strip())
+
+    if not product_list and raw_product:
+        product_list = [p.strip() for p in raw_product.split(',') if p.strip()]
+
+    has_extra_tax = bool(getattr(amc, 'has_extra_tax', False))
+    extra_tax_type = (getattr(amc, 'tax_type', None) or '').strip()
+    extra_tax_mode = (getattr(amc, 'tax_mode', None) or 'percentage').strip().lower()
+    try:
+        extra_tax_value = Decimal(str(getattr(amc, 'tax_value', 0) or '0.00')).quantize(Decimal('0.01'))
+    except Exception:
+        extra_tax_value = Decimal('0.00')
+
+    is_distinct_cycle = bool(
+        selected_cycle
+        and getattr(selected_cycle, 'annual_value', None) is not None
+        and amc.annual_value is not None
+        and Decimal(str(selected_cycle.annual_value)).quantize(Decimal('0.01')) != Decimal(str(amc.annual_value)).quantize(Decimal('0.01'))
+    )
+
+    extra_tax_amount = Decimal('0.00')
+    if not is_distinct_cycle and products_subtotal > 0 and (any_item_has_gst or gst_type == 'NO_GST'):
+        basic_amount = products_subtotal.quantize(Decimal('0.01'))
+        gst_amount = Decimal('0.00') if gst_type == 'NO_GST' else products_gst_total.quantize(Decimal('0.01'))
+        if has_extra_tax and extra_tax_value > 0:
+            if extra_tax_mode == 'fixed':
+                extra_tax_amount = extra_tax_value
+            else:
+                extra_tax_amount = (basic_amount * extra_tax_value / Decimal('100')).quantize(Decimal('0.01'))
+        total_amount = (basic_amount + gst_amount + extra_tax_amount).quantize(Decimal('0.01'))
+    elif not is_distinct_cycle and products_subtotal > 0 and has_extra_tax:
+        basic_amount = products_subtotal.quantize(Decimal('0.01'))
+        if extra_tax_mode == 'fixed':
+            extra_tax_amount = extra_tax_value
+        else:
+            extra_tax_amount = (basic_amount * extra_tax_value / Decimal('100')).quantize(Decimal('0.01'))
+        gst_amount = Decimal('0.00')
+        total_amount = (basic_amount + extra_tax_amount).quantize(Decimal('0.01'))
+    else:
+        basic_amount = raw_annual_val
+        if gst_type == 'NO_GST':
+            gst_amount = Decimal('0.00')
+        else:
+            gst_amount = (basic_amount * Decimal('0.18')).quantize(Decimal('0.01'))
+        total_amount = (basic_amount + gst_amount).quantize(Decimal('0.01'))
+
+    cgst_amount = Decimal('0.00')
+    sgst_amount = Decimal('0.00')
+    igst_amount = Decimal('0.00')
+    if gst_amount > 0:
+        if gst_type == 'IGST':
+            igst_amount = gst_amount
+        else:
+            cgst_amount = (gst_amount / Decimal('2')).quantize(Decimal('0.01'))
+            sgst_amount = (gst_amount - cgst_amount).quantize(Decimal('0.01'))
+
+    if gst_type == 'NO_GST' and gst_amount == 0:
+        gst_label = 'GST Amount'
+        gst_clause_text = ''
+    else:
+        if gst_type == 'IGST':
+            gst_label = 'GST Amount (IGST)'
+        else:
+            gst_label = 'GST Amount (CGST + SGST)'
+        distinct_pcts = sorted({row['gst_percentage'] for row in product_breakdown}) if any_item_has_gst else [18]
+        if len(distinct_pcts) == 1 and distinct_pcts[0] > 0:
+            gst_clause_text = f"Including {distinct_pcts[0]}% GST applicable"
+        elif gst_amount > 0:
+            gst_clause_text = "Including applicable GST"
+        else:
+            gst_clause_text = ''
+
+    extra_tax_label = ''
+    if extra_tax_amount > 0:
+        val_disp = int(extra_tax_value) if extra_tax_value == extra_tax_value.to_integral_value() else float(extra_tax_value)
+        mode_str = 'Fixed' if extra_tax_mode == 'fixed' else f'{val_disp}%'
+        extra_tax_label = f"{extra_tax_type or 'Extra Tax'} ({mode_str})"
+
+    show_price_breakdown = bool(getattr(amc, 'show_price_breakdown', False)) and len(product_breakdown) > 0 and not is_distinct_cycle
     total_amount_words = number_to_indian_words(total_amount) or "Zero Rupees only"
 
     pay_freq_disp = source.get_payment_frequency_display() if hasattr(source, 'get_payment_frequency_display') else amc.get_payment_frequency_display()
@@ -110,20 +255,6 @@ def build_amc_pdf_context(amc, cycle_id=None):
         or getattr(cust, 'shipping_address', None)
         or site_address
     )
-
-    raw_product = (amc.product or '').strip()
-    product_items = getattr(amc, 'product_items', None)
-    product_list = []
-    if isinstance(product_items, list) and len(product_items) > 0:
-        for pi in product_items:
-            if isinstance(pi, dict):
-                name = (pi.get('product_name') or pi.get('name') or '').strip()
-                if name:
-                    product_list.append(name)
-            elif str(pi).strip():
-                product_list.append(str(pi).strip())
-    if not product_list and raw_product:
-        product_list = [p.strip() for p in raw_product.split(',') if p.strip()]
 
     def _fmt_inline(v):
         s = str(escape(str(v or '')))
@@ -316,6 +447,16 @@ def build_amc_pdf_context(amc, cycle_id=None):
         'schedule_title': schedule_title,
         'schedule_subtitle': schedule_subtitle,
         'product_list': product_list,
+        'product_breakdown': product_breakdown,
+        'show_price_breakdown': show_price_breakdown,
+        'gst_type': gst_type,
+        'gst_label': gst_label,
+        'gst_clause_text': gst_clause_text,
+        'cgst_amount': cgst_amount,
+        'sgst_amount': sgst_amount,
+        'igst_amount': igst_amount,
+        'extra_tax_amount': extra_tax_amount,
+        'extra_tax_label': extra_tax_label,
         'selected_cycle': selected_cycle,
         'customer': cust,
         'customer_name': customer_name,

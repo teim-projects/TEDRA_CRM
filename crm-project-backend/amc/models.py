@@ -63,6 +63,18 @@ class AMCContract(models.Model):
     )
     product = models.TextField(blank=True, default='', verbose_name="Product")
     product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
+    GST_TYPE_CHOICES = [
+        ("CGST_SGST", "CGST + SGST"),
+        ("IGST", "IGST"),
+        ("NO_GST", "No GST"),
+    ]
+    gst_type = models.CharField(
+        max_length=20,
+        choices=GST_TYPE_CHOICES,
+        default="CGST_SGST",
+        blank=True,
+        verbose_name="GST Type"
+    )
     amc_type = models.CharField(
         max_length=50,
         choices=AMCType.choices,
@@ -458,6 +470,18 @@ class AMCService(models.Model):
     )
     equipment = models.CharField(max_length=255, blank=True, null=True, verbose_name="Equipment / Machine Name")
     product_items = models.JSONField(blank=True, null=True, default=list, verbose_name="Products & Pricing")
+    GST_TYPE_CHOICES = [
+        ("CGST_SGST", "CGST + SGST"),
+        ("IGST", "IGST"),
+        ("NO_GST", "No GST"),
+    ]
+    gst_type = models.CharField(
+        max_length=20,
+        choices=GST_TYPE_CHOICES,
+        default="CGST_SGST",
+        blank=True,
+        verbose_name="GST Type"
+    )
     amc_type = models.CharField(
         max_length=50,
         choices=AMCType.choices,

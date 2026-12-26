@@ -9,6 +9,7 @@ import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import ExtraTaxSection from "../common/ExtraTaxSection";
 import ProductPricingEditor, {
   calculateProductItemsTotal,
+  computeProductItemsGstSummary,
   computeTaxSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
@@ -71,6 +72,7 @@ export default function AddAMCContractForm({
     customer: "",
     site: "",
     product: "",
+    gst_type: "CGST_SGST",
     amc_type: "comprehensive",
     has_extra_tax: false,
     show_price_breakdown: false,
@@ -373,6 +375,7 @@ export default function AddAMCContractForm({
         customer: amcContract.customer || amcContract.customer_details?.id || "",
         site: siteIdVal,
         product: amcContract.product || "",
+        gst_type: amcContract.gst_type || "CGST_SGST",
         amc_type: amcContract.amc_type || "comprehensive",
         has_extra_tax: Boolean(
           amcContract.has_extra_tax ||
@@ -410,7 +413,8 @@ export default function AddAMCContractForm({
         normalizeProductItemsForForm(
           amcContract.product_items,
           amcContract.product,
-          products
+          products,
+          { includeGst: true }
         )
       );
     } else if (initialProject) {
@@ -481,6 +485,7 @@ export default function AddAMCContractForm({
         customer: initialProject.customer || initialProject.customer_details?.id || "",
         site: projSiteVal,
         product: prodName,
+        gst_type: initialProject.gst_type || "CGST_SGST",
         amc_type: "comprehensive",
         has_extra_tax: false,
         show_price_breakdown: false,
@@ -504,7 +509,8 @@ export default function AddAMCContractForm({
         normalizeProductItemsForForm(
           initialProject.product_items,
           initialProject.product,
-          products
+          products,
+          { includeGst: true }
         )
       );
     } else if (initialCustomer) {
@@ -527,6 +533,7 @@ export default function AddAMCContractForm({
         customer: initialCustomer.id || "",
         site: "",
         product: firstProd || "",
+        gst_type: "CGST_SGST",
         amc_type: "comprehensive",
         has_extra_tax: false,
         show_price_breakdown: false,
@@ -558,13 +565,16 @@ export default function AddAMCContractForm({
         initialCustomer.product_purchased ||
         initialCustomer.product_purchased_list ||
         [];
-      setProductItems(normalizeProductItemsForForm([], custProds, products));
+      setProductItems(
+        normalizeProductItemsForForm([], custProds, products, { includeGst: true })
+      );
     } else {
       setFormData({
         contract_id: "Auto Generated",
         customer: "",
         site: "",
         product: "",
+        gst_type: "CGST_SGST",
         amc_type: "comprehensive",
         has_extra_tax: false,
         show_price_breakdown: false,
@@ -628,21 +638,46 @@ export default function AddAMCContractForm({
     setFormData((prev) => {
       const updated = { ...prev, [name]: nextVal };
       if (name === "has_extra_tax" || name === "tax_mode" || name === "tax_value") {
-        const productsTotal = calculateProductItemsTotal(productItems);
-        const effHasTax = Boolean(updated.has_extra_tax);
-        const effMode = updated.tax_mode || "percentage";
-        const effTaxVal = Math.max(0, parseFloat(updated.tax_value) || 0);
-        const taxAmt = effHasTax
-          ? effMode === "fixed"
-            ? effTaxVal
-            : Math.round(((productsTotal * effTaxVal) / 100) * 100) / 100
-          : 0;
-        const nextTotal = Math.round((productsTotal + taxAmt) * 100) / 100;
-        if (productsTotal > 0 || taxAmt > 0) {
+        const { gstTotal, subtotal } = computeProductItemsGstSummary(
+          productItems,
+          updated.gst_type
+        );
+        const { taxAmount: extraAmt } = computeTaxSummary(
+          productItems,
+          Boolean(updated.has_extra_tax),
+          updated.tax_mode || "percentage",
+          updated.tax_value || 0
+        );
+        const nextTotal = Math.round((subtotal + gstTotal + extraAmt) * 100) / 100;
+        if (subtotal > 0 || gstTotal > 0 || extraAmt > 0) {
           updated.annual_value = String(nextTotal);
         }
       }
       return updated;
+    });
+  };
+
+  const handleGstTypeChange = (nextGstType) => {
+    setFormData((prev) => {
+      const { subtotal, gstTotal } = computeProductItemsGstSummary(
+        productItems,
+        nextGstType
+      );
+      const { taxAmount: extraAmt } = computeTaxSummary(
+        productItems,
+        Boolean(prev.has_extra_tax),
+        prev.tax_mode || "percentage",
+        prev.tax_value || 0
+      );
+      const nextTotal = Math.round((subtotal + gstTotal + extraAmt) * 100) / 100;
+      return {
+        ...prev,
+        gst_type: nextGstType,
+        annual_value:
+          subtotal > 0 || gstTotal > 0 || extraAmt > 0
+            ? String(nextTotal)
+            : prev.annual_value,
+      };
     });
   };
 
@@ -653,6 +688,22 @@ export default function AddAMCContractForm({
       const fullSiteAddr = [chosenSite.address, chosenSite.city, chosenSite.state, chosenSite.pincode]
         .filter(Boolean)
         .join(", ");
+      const hasSiteProducts =
+        (Array.isArray(chosenSite.product_items) && chosenSite.product_items.length > 0) ||
+        (Array.isArray(chosenSite.products) && chosenSite.products.length > 0);
+      const normalizedSiteItems =
+        hasSiteProducts && productItems.length === 0
+          ? normalizeProductItemsForForm(
+              chosenSite.product_items,
+              chosenSite.products,
+              products,
+              { includeGst: true }
+            )
+          : [];
+      const { subtotal: siteSub, gstTotal: siteGst } = computeProductItemsGstSummary(
+        normalizedSiteItems,
+        formData.gst_type
+      );
       setFormData((prev) => ({
         ...prev,
         site: sId,
@@ -660,10 +711,16 @@ export default function AddAMCContractForm({
         latitude: chosenSite.latitude || prev.latitude,
         longitude: chosenSite.longitude || prev.longitude,
         location_url: chosenSite.location_url || prev.location_url,
+        product:
+          normalizedSiteItems.length > 0
+            ? normalizedSiteItems.map((it) => it.name).join(", ")
+            : prev.product,
         annual_value:
-          chosenSite.amount && prev.annual_value === "0"
-            ? String(chosenSite.amount)
-            : prev.annual_value,
+          normalizedSiteItems.length > 0 && prev.annual_value === "0"
+            ? String(Math.round((siteSub + siteGst) * 100) / 100)
+            : chosenSite.amount && prev.annual_value === "0"
+              ? String(chosenSite.amount)
+              : prev.annual_value,
         scope_of_support:
           prev.scope_of_support ||
           `Routine preventive maintenance and inspection for site: ${chosenSite.name}${chosenSite.site_shortcut ? ` (${chosenSite.site_shortcut})` : ""
@@ -671,21 +728,8 @@ export default function AddAMCContractForm({
           } (${chosenSite.owner_contact || "N/A"}).`,
       }));
 
-      if (
-        Array.isArray(chosenSite.products) &&
-        chosenSite.products.length > 0 &&
-        productItems.length === 0
-      ) {
-        const normalizedSiteItems = normalizeProductItemsForForm(
-          [],
-          chosenSite.products,
-          products
-        );
+      if (normalizedSiteItems.length > 0) {
         setProductItems(normalizedSiteItems);
-        setFormData((prev) => ({
-          ...prev,
-          product: normalizedSiteItems.map((it) => it.name).join(", "),
-        }));
       }
     } else {
       setFormData((prev) => ({ ...prev, site: sId }));
@@ -705,21 +749,26 @@ export default function AddAMCContractForm({
     }));
   };
 
-  const handleProductItemsChange = (nextItems, nextTotal) => {
+  const handleProductItemsChange = (nextItems) => {
     setProductItems(nextItems);
     const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
     setFormData((prev) => {
-      const { taxAmount, totalWithTax } = computeTaxSummary(
+      const { subtotal, gstTotal } = computeProductItemsGstSummary(
+        nextItems,
+        prev.gst_type
+      );
+      const { taxAmount: extraAmt } = computeTaxSummary(
         nextItems,
         prev.has_extra_tax,
         prev.tax_mode,
         prev.tax_value
       );
+      const combined = Math.round((subtotal + gstTotal + extraAmt) * 100) / 100;
       return {
         ...prev,
         product: names,
         annual_value:
-          nextTotal > 0 || taxAmount > 0 ? String(totalWithTax) : prev.annual_value,
+          subtotal > 0 || gstTotal > 0 || extraAmt > 0 ? String(combined) : prev.annual_value,
       };
     });
   };
@@ -732,7 +781,10 @@ export default function AddAMCContractForm({
       return;
     }
 
-    const cleanItems = sanitizeProductItemsForPayload(productItems);
+    const cleanItems = sanitizeProductItemsForPayload(productItems, {
+      includeGst: true,
+      gstType: formData.gst_type,
+    });
     if (cleanItems.length === 0 && !formData.product) {
       Swal.fire("Required", "Please specify at least one Product.", "warning");
       return;
@@ -771,12 +823,14 @@ export default function AddAMCContractForm({
         finalProduct = "";
       }
 
-      const { taxAmount } = computeTaxSummary(
+      const { gstTotal } = computeProductItemsGstSummary(cleanItems, formData.gst_type);
+      const { taxAmount: extraTaxAmt } = computeTaxSummary(
         cleanItems,
         formData.has_extra_tax,
         formData.tax_mode,
         formData.tax_value
       );
+      const combinedTaxAmount = Math.round((gstTotal + (formData.has_extra_tax ? extraTaxAmt : 0)) * 100) / 100;
 
       const payload = {
         customer: custId,
@@ -784,13 +838,14 @@ export default function AddAMCContractForm({
         project: initialProject?.id ? parseInt(initialProject.id, 10) : null,
         product: finalProduct,
         product_items: cleanItems,
+        gst_type: formData.gst_type || "CGST_SGST",
         amc_type: formData.amc_type,
         has_extra_tax: Boolean(formData.has_extra_tax),
         show_price_breakdown: Boolean(formData.show_price_breakdown),
         tax_type: formData.has_extra_tax ? (formData.tax_type || "").trim() : "",
         tax_mode: formData.has_extra_tax ? formData.tax_mode || "percentage" : "percentage",
         tax_value: formData.has_extra_tax ? Math.max(0, parseFloat(formData.tax_value) || 0) : 0,
-        tax_amount: formData.has_extra_tax ? taxAmount : 0,
+        tax_amount: combinedTaxAmount,
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
         annual_value: formData.annual_value ? parseFloat(formData.annual_value) : 0.0,
@@ -1161,6 +1216,9 @@ export default function AddAMCContractForm({
                   onChange={handleProductItemsChange}
                   label="Products & Pricing"
                   required
+                  showGst={true}
+                  gstType={formData.gst_type}
+                  onGstTypeChange={handleGstTypeChange}
                 />
 
                 {/* PDF Product Price Breakdown Option */}
@@ -1214,6 +1272,7 @@ export default function AddAMCContractForm({
                 taxMode={formData.tax_mode}
                 taxValue={formData.tax_value}
                 productItems={productItems}
+                gstAmount={computeProductItemsGstSummary(productItems, formData.gst_type).gstTotal}
                 onChange={handleChange}
                 entityLabel="AMC"
                 datalistId="amc-tax-type-suggestions"

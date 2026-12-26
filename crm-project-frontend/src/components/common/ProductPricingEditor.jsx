@@ -72,8 +72,46 @@ export const computeTaxSummary = (
   return { productsTotal, baseAmount, taxAmount, totalWithTax };
 };
 
-export const sanitizeProductItemsForPayload = (items = []) => {
+export const GST_TYPE_OPTIONS = [
+  { value: "CGST_SGST", label: "CGST + SGST" },
+  { value: "IGST", label: "IGST" },
+  { value: "NO_GST", label: "No GST (0%)" },
+];
+
+export const computeProductItemsGstSummary = (items = [], gstType = "CGST_SGST") => {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { subtotal: 0, gstTotal: 0, cgstTotal: 0, sgstTotal: 0, igstTotal: 0, grandTotal: 0 };
+  }
+  const normalizedType = String(gstType || "CGST_SGST").toUpperCase();
+  let subtotal = 0;
+  let gstTotal = 0;
+  items.forEach((item) => {
+    const qty = Math.max(0, toNumber(item?.quantity ?? item?.qty, 1));
+    const price = Math.max(0, toNumber(item?.price ?? item?.unit_price ?? item?.value, 0));
+    const rowSub = Math.round(qty * price * 100) / 100;
+    subtotal += rowSub;
+    if (normalizedType !== "NO_GST") {
+      const pct = Math.max(0, Math.min(100, toNumber(item?.gst_percentage ?? item?.gst_percent, 18)));
+      gstTotal += Math.round(((rowSub * pct) / 100) * 100) / 100;
+    }
+  });
+  subtotal = Math.round(subtotal * 100) / 100;
+  gstTotal = normalizedType === "NO_GST" ? 0 : Math.round(gstTotal * 100) / 100;
+  const cgstTotal =
+    normalizedType === "CGST_SGST" ? Math.round((gstTotal / 2) * 100) / 100 : 0;
+  const sgstTotal =
+    normalizedType === "CGST_SGST" ? Math.round((gstTotal - cgstTotal) * 100) / 100 : 0;
+  const igstTotal = normalizedType === "IGST" ? gstTotal : 0;
+  const grandTotal = Math.round((subtotal + gstTotal) * 100) / 100;
+  return { subtotal, gstTotal, cgstTotal, sgstTotal, igstTotal, grandTotal };
+};
+
+export const sanitizeProductItemsForPayload = (
+  items = [],
+  { includeGst = false, gstType = "CGST_SGST" } = {}
+) => {
   if (!Array.isArray(items)) return [];
+  const normalizedType = String(gstType || "CGST_SGST").toUpperCase();
   return items
     .map((item) => {
       const name = String(item?.name || item?.product_name || item?.product || "").trim();
@@ -86,6 +124,13 @@ export const sanitizeProductItemsForPayload = (items = []) => {
         quantity: qty,
         price: Math.round(price * 100) / 100,
       };
+      if (includeGst || item?.gst_percentage !== undefined || item?.gst_percent !== undefined) {
+        const rawPct =
+          normalizedType === "NO_GST"
+            ? 0
+            : toNumber(item?.gst_percentage ?? item?.gst_percent, 18);
+        clean.gst_percentage = Math.round(Math.max(0, Math.min(100, rawPct)) * 100) / 100;
+      }
       const dlpMonths = item?.dlp_duration_months ? parseInt(item.dlp_duration_months, 10) : null;
       const dlpStart = item?.dlp_start_date ? String(item.dlp_start_date).trim() : "";
       const dlpEnd = item?.dlp_end_date ? String(item.dlp_end_date).trim() : "";
@@ -102,7 +147,8 @@ export const sanitizeProductItemsForPayload = (items = []) => {
 export const normalizeProductItemsForForm = (
   rawItems,
   fallbackNames = [],
-  catalogProducts = []
+  catalogProducts = [],
+  { includeGst = false, defaultGst = 18 } = {}
 ) => {
   const catalogById = new Map();
   const catalogByName = new Map();
@@ -127,12 +173,19 @@ export const normalizeProductItemsForForm = (
         const cleanName = entry.trim();
         if (!cleanName) return;
         const matched = catalogByName.get(cleanName.toLowerCase());
-        normalized.push({
+        const item = {
           product_id: matched?.id ? Number(matched.id) : null,
           name: cleanName,
           quantity: 1,
           price: matched ? toNumber(matched.unit_price ?? matched.price, 0) : 0,
-        });
+        };
+        if (includeGst) {
+          item.gst_percentage =
+            matched?.gst_percentage !== undefined && matched?.gst_percentage !== null && matched?.gst_percentage !== ""
+              ? Math.max(0, Math.min(100, toNumber(matched.gst_percentage, defaultGst)))
+              : defaultGst;
+        }
+        normalized.push(item);
         return;
       }
 
@@ -147,7 +200,13 @@ export const normalizeProductItemsForForm = (
         const rawPrice = entry.price ?? entry.unit_price ?? entry.value;
         const hasExplicitPrice =
           rawPrice !== undefined && rawPrice !== null && rawPrice !== "";
-        normalized.push({
+        const rawGst =
+          entry.gst_percentage !== undefined && entry.gst_percentage !== null && entry.gst_percentage !== ""
+            ? entry.gst_percentage
+            : entry.gst_percent;
+        const hasExplicitGst =
+          rawGst !== undefined && rawGst !== null && rawGst !== "";
+        const item = {
           product_id: pid || (matched?.id ? Number(matched.id) : null),
           name,
           quantity: Math.max(1, toNumber(entry.quantity ?? entry.qty, 1)),
@@ -159,7 +218,15 @@ export const normalizeProductItemsForForm = (
           dlp_duration_months: entry.dlp_duration_months ? String(entry.dlp_duration_months) : "",
           dlp_start_date: entry.dlp_start_date || "",
           dlp_end_date: entry.dlp_end_date || "",
-        });
+        };
+        if (hasExplicitGst || includeGst) {
+          item.gst_percentage = hasExplicitGst
+            ? Math.max(0, Math.min(100, toNumber(rawGst, defaultGst)))
+            : matched?.gst_percentage !== undefined && matched?.gst_percentage !== null && matched?.gst_percentage !== ""
+              ? Math.max(0, Math.min(100, toNumber(matched.gst_percentage, defaultGst)))
+              : defaultGst;
+        }
+        normalized.push(item);
       }
     });
   }
@@ -178,12 +245,19 @@ export const normalizeProductItemsForForm = (
       const cleanName = String(rawName || "").trim();
       if (!cleanName) return;
       const matched = catalogByName.get(cleanName.toLowerCase());
-      normalized.push({
+      const item = {
         product_id: matched?.id ? Number(matched.id) : null,
         name: cleanName,
         quantity: 1,
         price: matched ? Math.max(0, toNumber(matched.unit_price ?? matched.price, 0)) : 0,
-      });
+      };
+      if (includeGst) {
+        item.gst_percentage =
+          matched?.gst_percentage !== undefined && matched?.gst_percentage !== null && matched?.gst_percentage !== ""
+            ? Math.max(0, Math.min(100, toNumber(matched.gst_percentage, defaultGst)))
+            : defaultGst;
+      }
+      normalized.push(item);
     });
   }
 
@@ -214,6 +288,9 @@ const ProductPricingEditor = ({
   helperText = "Search and add one or more products, or type a custom product name.",
   showDlp = false,
   defaultDlpStartDate = "",
+  showGst = false,
+  gstType = "CGST_SGST",
+  onGstTypeChange = null,
 }) => {
   const [selectKey, setSelectKey] = useState(0);
 
@@ -223,12 +300,17 @@ const ProductPricingEditor = ({
     return (Array.isArray(catalogProducts) ? catalogProducts : []).map((p) => {
       const name = p.product_name || p.name || `Product #${p.id}`;
       const price = toNumber(p.unit_price ?? p.price, 0);
+      const gst_percentage =
+        p.gst_percentage !== undefined && p.gst_percentage !== null && p.gst_percentage !== ""
+          ? Math.max(0, Math.min(100, toNumber(p.gst_percentage, 18)))
+          : 18;
       return {
         value: p.id,
         label: `${name}${p.product_code ? ` (${p.product_code})` : ""}${price > 0 ? ` — ₹${price.toLocaleString("en-IN")}` : ""}`,
         product: p,
         name,
         price,
+        gst_percentage,
       };
     });
   }, [catalogProducts]);
@@ -254,6 +336,7 @@ const ProductPricingEditor = ({
     if (!name) return;
 
     const unitPrice = selected.__isNew__ ? 0 : Math.max(0, toNumber(selected.price, 0));
+    const itemGstPct = selected.__isNew__ ? 18 : toNumber(selected.gst_percentage, 18);
 
     const existingIndex = items.findIndex((it) => {
       if (productId && it.product_id && Number(it.product_id) === productId) {
@@ -270,18 +353,19 @@ const ProductPricingEditor = ({
       );
       emitChange(updated);
     } else {
-      emitChange([
-        ...items,
-        {
-          product_id: productId,
-          name,
-          quantity: 1,
-          price: unitPrice,
-          dlp_duration_months: "",
-          dlp_start_date: "",
-          dlp_end_date: "",
-        },
-      ]);
+      const newRow = {
+        product_id: productId,
+        name,
+        quantity: 1,
+        price: unitPrice,
+        dlp_duration_months: "",
+        dlp_start_date: "",
+        dlp_end_date: "",
+      };
+      if (showGst) {
+        newRow.gst_percentage = itemGstPct;
+      }
+      emitChange([...items, newRow]);
     }
 
     setSelectKey((k) => k + 1);
@@ -289,18 +373,19 @@ const ProductPricingEditor = ({
 
   const handleAddEmptyRow = () => {
     if (disabled) return;
-    emitChange([
-      ...items,
-      {
-        product_id: null,
-        name: "",
-        quantity: 1,
-        price: 0,
-        dlp_duration_months: "",
-        dlp_start_date: "",
-        dlp_end_date: "",
-      },
-    ]);
+    const newRow = {
+      product_id: null,
+      name: "",
+      quantity: 1,
+      price: 0,
+      dlp_duration_months: "",
+      dlp_start_date: "",
+      dlp_end_date: "",
+    };
+    if (showGst) {
+      newRow.gst_percentage = 18;
+    }
+    emitChange([...items, newRow]);
   };
 
   const handleRowDlpDurationChange = (index, val) => {
@@ -375,6 +460,10 @@ const ProductPricingEditor = ({
         if (rawVal === "") return { ...item, price: "" };
         return { ...item, price: Math.max(0, toNumber(rawVal, 0)) };
       }
+      if (field === "gst_percentage") {
+        if (rawVal === "") return { ...item, gst_percentage: "" };
+        return { ...item, gst_percentage: Math.max(0, Math.min(100, toNumber(rawVal, 0))) };
+      }
       return item;
     });
     emitChange(updated);
@@ -386,6 +475,7 @@ const ProductPricingEditor = ({
   };
 
   const totalAmount = calculateProductItemsTotal(items);
+  const gstSummary = showGst ? computeProductItemsGstSummary(items, gstType) : null;
 
   return (
     <div className="space-y-2.5">
@@ -393,15 +483,34 @@ const ProductPricingEditor = ({
         <label className="block text-xs font-semibold text-slate-600">
           {label} {required && <span className="text-rose-500">*</span>}
         </label>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={handleAddEmptyRow}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5 text-blue-600" />
-          Add Custom Row
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {showGst && (
+            <div className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5">
+              <span className="text-[11px] font-semibold text-slate-500">GST Type:</span>
+              <select
+                disabled={disabled}
+                value={gstType || "CGST_SGST"}
+                onChange={(e) => onGstTypeChange?.(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer disabled:opacity-60"
+              >
+                {GST_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={handleAddEmptyRow}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-blue-600" />
+            Add Custom Row
+          </button>
+        </div>
       </div>
 
       <CreatableSelect
@@ -428,11 +537,12 @@ const ProductPricingEditor = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-100/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="py-2 px-3 w-8">#</th>
-                  <th className="py-2 px-3 min-w-[180px]">Product / Equipment</th>
-                  <th className="py-2 px-2 w-20 text-right">Qty</th>
-                  <th className="py-2 px-2 w-32 text-right">Unit Price (₹)</th>
-                  <th className="py-2 px-3 w-28 text-right">Total (₹)</th>
+                  <th className="py-2 px-2.5 w-8">#</th>
+                  <th className="py-2 px-2.5 min-w-[160px]">Product / Equipment</th>
+                  <th className="py-2 px-2 w-20 min-w-[68px] text-right">Qty</th>
+                  <th className="py-2 px-2 w-28 min-w-[105px] text-right">Unit Price (₹)</th>
+                  {showGst && <th className="py-2 px-2 w-24 min-w-[88px] text-right">GST (%)</th>}
+                  <th className="py-2 px-3 w-28 min-w-[96px] text-right">Total (₹)</th>
                   <th className="py-2 px-2 w-10"></th>
                 </tr>
               </thead>
@@ -440,7 +550,13 @@ const ProductPricingEditor = ({
                 {items.map((item, idx) => {
                   const qty = Math.max(0, toNumber(item.quantity, 1));
                   const price = Math.max(0, toNumber(item.price, 0));
-                  const rowTotal = qty * price;
+                  const rowTotal = Math.round(qty * price * 100) / 100;
+                  const rowGstPct =
+                    !showGst || String(gstType || "").toUpperCase() === "NO_GST"
+                      ? 0
+                      : Math.max(0, Math.min(100, toNumber(item.gst_percentage ?? item.gst_percent, 18)));
+                  const rowGstAmt = showGst ? Math.round(((rowTotal * rowGstPct) / 100) * 100) / 100 : 0;
+                  const rowGrandTotal = Math.round((rowTotal + rowGstAmt) * 100) / 100;
                   const hasDlp = Boolean(
                     item.dlp_duration_months || item.dlp_start_date || item.dlp_end_date
                   );
@@ -483,8 +599,47 @@ const ProductPricingEditor = ({
                             className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-right text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100"
                           />
                         </td>
+                        {showGst && (
+                          <td className="py-2 px-2 min-w-[88px]">
+                            <div
+                              className={`flex items-center rounded-md border border-slate-200 overflow-hidden focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 ${
+                                disabled || String(gstType || "").toUpperCase() === "NO_GST"
+                                  ? "bg-slate-100"
+                                  : "bg-white"
+                              }`}
+                            >
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                disabled={disabled || String(gstType || "").toUpperCase() === "NO_GST"}
+                                value={
+                                  String(gstType || "").toUpperCase() === "NO_GST"
+                                    ? 0
+                                    : (item.gst_percentage ?? 18)
+                                }
+                                onChange={(e) =>
+                                  handleRowChange(idx, "gst_percentage", e.target.value)
+                                }
+                                placeholder="18"
+                                className="w-full min-w-[44px] bg-transparent px-2 py-1.5 text-right text-sm text-slate-800 focus:outline-none disabled:text-slate-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <span className="pr-2 pl-0.5 text-xs font-medium text-slate-400 select-none shrink-0">
+                                %
+                              </span>
+                            </div>
+                          </td>
+                        )}
                         <td className="py-2 px-3 text-right text-sm font-semibold text-slate-700 whitespace-nowrap">
-                          ₹{rowTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                          <div>
+                            ₹{(showGst ? rowGrandTotal : rowTotal).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                          </div>
+                          {showGst && rowGstAmt > 0 && (
+                            <div className="text-[10px] font-normal text-slate-400">
+                              +₹{rowGstAmt.toLocaleString("en-IN", { maximumFractionDigits: 2 })} GST
+                            </div>
+                          )}
                         </td>
                         <td className="py-2 px-2 text-center">
                           <button
@@ -501,7 +656,7 @@ const ProductPricingEditor = ({
                       {showDlp && (
                         <tr className="bg-emerald-50/40">
                           <td></td>
-                          <td colSpan={5} className="px-3 pb-2.5 pt-1.5">
+                          <td colSpan={showGst ? 6 : 5} className="px-3 pb-2.5 pt-1.5">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 shrink-0 mr-1">
                                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -560,13 +715,37 @@ const ProductPricingEditor = ({
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between px-3 py-2 bg-slate-100/70 border-t border-slate-200 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-100/70 border-t border-slate-200 text-xs">
             <span className="text-slate-500 font-medium">
               {items.length} {items.length === 1 ? "product" : "products"} added
             </span>
-            <span className="font-bold text-slate-800">
-              Products Total: ₹{totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
-            </span>
+            {showGst && gstSummary ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-right">
+                <span className="text-slate-500">
+                  Subtotal: <strong className="text-slate-700">₹{gstSummary.subtotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                </span>
+                {String(gstType || "").toUpperCase() === "NO_GST" ? (
+                  <span className="text-slate-500">No GST (₹0)</span>
+                ) : String(gstType || "").toUpperCase() === "IGST" ? (
+                  <span className="text-slate-600">
+                    IGST: <strong className="text-amber-700">+₹{gstSummary.igstTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                  </span>
+                ) : (
+                  <span className="text-slate-600">
+                    CGST: <strong className="text-amber-700">₹{gstSummary.cgstTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                    {" + "}
+                    SGST: <strong className="text-amber-700">₹{gstSummary.sgstTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+                  </span>
+                )}
+                <span className="font-bold text-slate-900">
+                  Grand Total: ₹{gstSummary.grandTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ) : (
+              <span className="font-bold text-slate-800">
+                Products Total: ₹{totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+              </span>
+            )}
           </div>
         </div>
       ) : (

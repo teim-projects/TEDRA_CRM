@@ -15,6 +15,7 @@ class LeadFilter(django_filters.FilterSet):
             'pipeline_stage': ['exact'],
             'lead_source': ['exact'],
             'assigned_executive': ['exact'],
+            'branch': ['exact'],
             'is_converted': ['exact'],
             'followup_date': ['exact', 'isnull'],
             'last_followup_date': ['exact', 'isnull'],

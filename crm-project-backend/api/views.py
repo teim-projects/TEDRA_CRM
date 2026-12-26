@@ -21,6 +21,7 @@ from .models import CustomUser, Role, BranchManagement, SiteManagement, MessageT
 from .serializers import AddStaffSerializer, RoleSerializer, BranchSerializers, SiteSerializers, MessageTemplateSerializer
 from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
+from .email_utils import normalize_smtp_password, resolve_email_connection, test_smtp_connection
 from .permissions import IsAdminOrSubAdmin ,StaffObjectPermission
 from .pagination import StaffPagination
 from rest_framework.decorators import action
@@ -235,16 +236,54 @@ class ChangePasswordView(APIView):
 # --------------------------------------------------------------------------------
 
 class BranchManagementViewSet(viewsets.ModelViewSet):
-    queryset = BranchManagement.objects.all()
+    queryset = BranchManagement.objects.all().order_by('-is_head_office', '-id')
     serializer_class = BranchSerializers
-    authentication_classes = [JWTAuthentication]   
+    authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
     search_fields = [
-        'name', '=email', 'primary_contact',
-        'city', 'state',
+        'name', 'branch_code', 'email', 'primary_contact',
+        'city', 'state', 'gst_no',
     ]
-    filterset_fields = ['city', 'state']
+    filterset_fields = ['city', 'state', 'is_active', 'is_head_office']
+
+    @action(detail=False, methods=['post'], url_path='test-smtp')
+    def test_smtp(self, request):
+        branch_id = request.data.get('branch_id')
+        smtp_email = (request.data.get('smtp_email') or request.data.get('email') or '').strip()
+        raw_pwd = request.data.get('smtp_app_password')
+        smtp_host = (request.data.get('smtp_host') or 'smtp.gmail.com').strip()
+        smtp_port = request.data.get('smtp_port') or 587
+        smtp_use_tls = request.data.get('smtp_use_tls', True)
+
+        branch_obj = None
+        if branch_id:
+            branch_obj = BranchManagement.objects.filter(id=branch_id).first()
+
+        username = smtp_email or (branch_obj.effective_smtp_email if branch_obj else '')
+        password = (
+            normalize_smtp_password(raw_pwd)
+            if raw_pwd and str(raw_pwd).strip()
+            else (branch_obj.smtp_app_password if branch_obj else '')
+        )
+
+        try:
+            test_smtp_connection(
+                host=smtp_host,
+                port=smtp_port,
+                username=username,
+                password=password,
+                use_tls=str(smtp_use_tls).lower() not in ('false', '0', 'no'),
+            )
+            return Response(
+                {"success": True, "message": f"SMTP connection verified for {username}!"},
+                status=status.HTTP_200_OK,
+            )
+        except Exception as exc:
+            return Response(
+                {"success": False, "error": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 
 # --------------------------------------------------------------------------------
@@ -416,6 +455,7 @@ class SiteManagementViewSet(viewsets.ModelViewSet):
             "customer": customer.id,
             "site": site.id,
             "product": resolved_products,
+            "product_items": getattr(site, "product_items", None) or [],
             "project_executive": executive.id if executive else None,
             "project_value": float(project_val) if project_val else 0.0,
             "project_scope_requirements": scope,
@@ -475,6 +515,7 @@ class SendEmailView(APIView):
         html_message = request.data.get('html_message', None)
         category = request.data.get('category')
         record_id = request.data.get('record_id') or request.data.get('quotation_id')
+        branch_id = request.data.get('branch_id')
         attach_quotation_pdf = str(request.data.get('attach_quotation_pdf', '')).lower() in ['true', '1', 'yes']
 
         if not to_email:
@@ -498,7 +539,18 @@ class SendEmailView(APIView):
                 raw_cc = str(cc_email).split(',')
             cc_recipients = [e.strip() for e in raw_cc if e.strip()]
 
-        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'test@example.com')
+        try:
+            mail_conn, from_email, used_branch = resolve_email_connection(
+                branch_id=branch_id,
+                category=category,
+                record_id=record_id,
+            )
+        except ValueError as cfg_err:
+            return Response({
+                "status": "error",
+                "success": False,
+                "error": str(cfg_err),
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             email_msg = EmailMultiAlternatives(
@@ -506,7 +558,8 @@ class SendEmailView(APIView):
                 body=message,
                 from_email=from_email,
                 to=recipients,
-                cc=cc_recipients if cc_recipients else None
+                cc=cc_recipients if cc_recipients else None,
+                connection=mail_conn,
             )
             if html_message:
                 email_msg.attach_alternative(html_message, "text/html")
@@ -547,6 +600,9 @@ class SendEmailView(APIView):
                 "message": resp_message,
                 "to": recipients,
                 "cc": cc_recipients,
+                "from_email": from_email,
+                "branch_id": used_branch.id if used_branch else None,
+                "branch_name": used_branch.name if used_branch else None,
             }, status=status.HTTP_200_OK)
         except Exception as e:
             return Response({

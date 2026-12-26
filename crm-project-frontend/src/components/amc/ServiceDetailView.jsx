@@ -42,7 +42,11 @@ import UploadAttachmentModal from "../technician/UploadAttachmentModal";
 import CompleteVisitModal from "../technician/CompleteVisitModal";
 import IssueStockModal from "../inventory/IssueStockModal";
 import GeoLocationBadge from "../common/GeoLocationBadge";
-import { calculateProductItemsTotal, computeTaxSummary } from "../common/ProductPricingEditor";
+import {
+  calculateProductItemsTotal,
+  computeProductItemsGstSummary,
+  computeTaxSummary,
+} from "../common/ProductPricingEditor";
 import ProductsPricingCard from "../common/ProductsPricingCard";
 import { navigateToLocation, getGoogleMapsPinUrl, getCurrentCoordinates } from "../../utils/navigation";
 import { isServiceDue, formatDisplayDate, isAmcVisitRecord } from "../../utils/serviceDateUtils";
@@ -116,25 +120,36 @@ export default function ServiceDetailView({
       .then((d) =>
         setCatalogProducts(Array.isArray(d?.results) ? d.results : Array.isArray(d) ? d : [])
       )
-      .catch(() => {});
+      .catch(() => { });
   }, [BASE_API, token]);
 
-  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
-    const { taxAmount, totalWithTax } = computeTaxSummary(
+  const handleSaveProductPricing = async (cleanItems, totalAmount, meta = {}) => {
+    const nextGstType = meta?.gstType || currentService?.gst_type || "CGST_SGST";
+    const subtotal =
+      meta?.subtotal !== undefined ? meta.subtotal : totalAmount;
+    const gstTotal =
+      meta?.gstSummary?.gstTotal !== undefined ? meta.gstSummary.gstTotal : 0;
+    const { taxAmount: extraTaxAmt } = computeTaxSummary(
       cleanItems,
       Boolean(
         currentService?.has_extra_tax ||
-          currentService?.tax_type ||
-          Number(currentService?.tax_value || 0) > 0
+        currentService?.tax_type ||
+        Number(currentService?.tax_value || 0) > 0
       ),
       currentService?.tax_mode || "percentage",
       currentService?.tax_value || 0
     );
-    const finalServiceCost = totalAmount > 0 ? totalWithTax : currentService?.service_cost;
+    const combinedTax = Math.round((gstTotal + extraTaxAmt) * 100) / 100;
+    const finalServiceCost =
+      subtotal > 0
+        ? Math.round((subtotal + combinedTax) * 100) / 100
+        : currentService?.service_cost;
     const payload = {
       product_items: cleanItems,
       equipment: cleanItems.map((it) => it.name).join(", "),
-      ...(totalAmount > 0 ? { service_cost: finalServiceCost, tax_amount: taxAmount } : {}),
+      gst_type: nextGstType,
+      tax_amount: combinedTax,
+      ...(subtotal > 0 ? { service_cost: finalServiceCost } : {}),
     };
     const res = await fetch(`${BASE_API}/amc/services/${currentService.id}/`, {
       method: "PATCH",
@@ -560,6 +575,7 @@ export default function ServiceDetailView({
   const primaryTechName = primaryTech ? getTechName(primaryTech) : null;
   const _primaryTechInitials = primaryTech ? getTechInitials(primaryTech) : "T";
 
+  const isVisit = isAmcVisitRecord(currentService);
   const resolvedProductItems =
     Array.isArray(currentService.product_items) && currentService.product_items.length > 0
       ? currentService.product_items
@@ -571,23 +587,38 @@ export default function ServiceDetailView({
   const taxSource = isVisit
     ? currentService.amc_contract_details || currentService
     : currentService;
-  const hasConfiguredTax = Boolean(
+  const effectiveGstType = taxSource?.gst_type || "CGST_SGST";
+  const hasPerItemGst =
+    Array.isArray(resolvedProductItems) &&
+    resolvedProductItems.some(
+      (it) => it?.gst_percentage !== undefined && it?.gst_percentage !== null
+    );
+  const serviceGstSummary = computeProductItemsGstSummary(
+    resolvedProductItems.map((it) => ({
+      ...it,
+      gst_percentage: it?.gst_percentage ?? 0,
+    })),
+    effectiveGstType
+  );
+  const gstTaxes = hasPerItemGst ? serviceGstSummary.gstTotal : 0;
+  const hasConfiguredExtraTax = Boolean(
     taxSource?.has_extra_tax ||
-      taxSource?.tax_type ||
-      Number(taxSource?.tax_value || 0) > 0 ||
-      Number(taxSource?.tax_amount || 0) > 0
+    taxSource?.tax_type ||
+    Number(taxSource?.tax_value || 0) > 0 ||
+    (!hasPerItemGst && Number(taxSource?.tax_amount || 0) > 0)
   );
   const { taxAmount: computedConfiguredTax } = computeTaxSummary(
     serviceProductsTotal > 0 ? serviceProductsTotal : rawServiceCost,
-    hasConfiguredTax,
+    hasConfiguredExtraTax,
     taxSource?.tax_mode || "percentage",
     taxSource?.tax_value || 0
   );
-  const taxes = hasConfiguredTax
-    ? Number(taxSource?.tax_amount || 0) > 0 && serviceProductsTotal === 0 && rawServiceCost === 0
+  const extraTaxesAmt = hasConfiguredExtraTax
+    ? !hasPerItemGst && Number(taxSource?.tax_amount || 0) > 0 && serviceProductsTotal === 0 && rawServiceCost === 0
       ? Number(taxSource.tax_amount)
       : computedConfiguredTax
     : 0;
+  const taxes = Math.round((gstTaxes + extraTaxesAmt) * 100) / 100;
   const serviceCost = serviceProductsTotal > 0 ? serviceProductsTotal : rawServiceCost;
   const totalPayable = Math.round((serviceCost + taxes) * 100) / 100;
   const effectiveAmcType = taxSource?.amc_type || currentService?.amc_type;
@@ -801,7 +832,6 @@ export default function ServiceDetailView({
     "";
   const isDateDue = isServiceDue(scheduledDateVal);
   const formattedScheduledDate = formatDisplayDate(scheduledDateVal);
-  const isVisit = isAmcVisitRecord(currentService);
 
   // Quick Status changer
   const handleQuickStatusChange = async (newStatus) => {
@@ -1187,11 +1217,10 @@ export default function ServiceDetailView({
                 </span>
               ) : (
                 <span
-                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
-                    currentService.approval_summary?.any_approved
+                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${currentService.approval_summary?.any_approved
                       ? "bg-sky-50 text-sky-700 border-sky-200"
                       : "bg-amber-50 text-amber-700 border-amber-200"
-                  }`}
+                    }`}
                 >
                   {currentService.approval_summary?.approved_count ?? 0}/
                   {currentService.approval_summary?.assigned_count ?? techniciansList.length} Approved
@@ -2234,8 +2263,8 @@ export default function ServiceDetailView({
                     const phone = getTechPhone(tech);
                     const techApproval = Array.isArray(currentService.technician_approvals)
                       ? currentService.technician_approvals.find(
-                          (a) => String(a.technician_id) === String(tech.id)
-                        )
+                        (a) => String(a.technician_id) === String(tech.id)
+                      )
                       : null;
                     const isTechApproved = Boolean(techApproval?.approved);
 
@@ -2281,11 +2310,10 @@ export default function ServiceDetailView({
                             </>
                           )}
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase shrink-0 ${
-                              isTechApproved
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase shrink-0 ${isTechApproved
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200/60"
                                 : "bg-amber-50 text-amber-700 border-amber-200/60"
-                            }`}
+                              }`}
                             title={
                               isTechApproved && techApproval?.approved_at
                                 ? `Approved on ${formatDateTimeStr(techApproval.approved_at)}`
@@ -2527,6 +2555,8 @@ export default function ServiceDetailView({
               canEdit={canEdit && !isVisit}
               onSave={handleSaveProductPricing}
               valueLabel="Products Total"
+              showGst={true}
+              gstType={effectiveGstType}
               taxInfo={{
                 amc_type: effectiveAmcType,
                 has_extra_tax: taxSource?.has_extra_tax,
@@ -2546,11 +2576,10 @@ export default function ServiceDetailView({
                   </h2>
                   {effectiveAmcType && (
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase ${
-                        effectiveAmcType === "non_comprehensive"
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase ${effectiveAmcType === "non_comprehensive"
                           ? "bg-amber-50 text-amber-700 border-amber-200/70"
                           : "bg-sky-50 text-sky-700 border-sky-200/70"
-                      }`}
+                        }`}
                     >
                       {effectiveAmcType === "non_comprehensive" ? "Non-Comprehensive" : "Comprehensive"}
                     </span>
@@ -2569,19 +2598,29 @@ export default function ServiceDetailView({
                   </span>
                 </div>
 
+                {gstTaxes > 0 && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>
+                      GST ({effectiveGstType === "IGST" ? "IGST" : "CGST + SGST"})
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      ₹{gstTaxes.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-slate-600">
                   <span>
-                    {hasConfiguredTax
-                      ? `${taxSource?.tax_type || "Extra Tax"}${
-                          taxSource?.tax_mode === "fixed"
-                            ? " (Fixed)"
-                            : ` (${parseFloat(taxSource?.tax_value || 0)}%)`
-                        }`
+                    {hasConfiguredExtraTax
+                      ? `${taxSource?.tax_type || "Extra Tax"}${taxSource?.tax_mode === "fixed"
+                        ? " (Fixed)"
+                        : ` (${parseFloat(taxSource?.tax_value || 0)}%)`
+                      }`
                       : "Extra Taxes"}
                   </span>
                   <span className="font-semibold text-slate-900">
-                    {hasConfiguredTax
-                      ? `₹${taxes.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+                    {hasConfiguredExtraTax
+                      ? `₹${extraTaxesAmt.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
                       : "None (₹0)"}
                   </span>
                 </div>

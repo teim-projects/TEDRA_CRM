@@ -237,6 +237,25 @@
             padding: 5px 12px;
         }
 
+        table.breakdown-table {
+            width: 100%;
+            margin: 12px 0 14px 0;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        table.breakdown-table th,
+        table.breakdown-table td {
+            border: 1px solid #334155;
+            padding: 5px 8px;
+        }
+
+        table.breakdown-table th {
+            background-color: #f1f5f9;
+            font-weight: 700;
+            text-align: left;
+        }
+
         .footer-wrap {
             margin-top: 20px;
         }
@@ -343,24 +362,81 @@
                         <div>
                             The Maintenance service will be provided in consideration of
                             {{ amc.get_amc_type_display }} service charges for the year- {{ contract_year_range }}
-                            will be <strong>Rs. {{ total_amount|floatformat:2|intcomma }} /- ({{ total_amount_words }})</strong>.
-                            <strong>Including 18% GST applicable</strong> payable {{ payment_freq_text }} in advance.
+                            will be <strong>Rs. {{ total_amount|floatformat:2|intcomma }} /- ({{ total_amount_words }})</strong>{% if gst_clause_text %}.
+                            <strong>{{ gst_clause_text }}</strong>{% endif %} payable {{ payment_freq_text }} in advance.
                         </div>
 
+                        {% if show_price_breakdown %}
+                        <table class="breakdown-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 38%;">Product / Equipment</th>
+                                    <th style="width: 8%; text-align: center;">Qty</th>
+                                    <th style="width: 18%; text-align: right;">Rate (Rs.)</th>
+                                    {% if gst_type != 'NO_GST' %}
+                                    <th style="width: 14%; text-align: right;">GST</th>
+                                    {% endif %}
+                                    <th style="width: 22%; text-align: right;">Total (Rs.)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in product_breakdown %}
+                                <tr>
+                                    <td>{{ forloop.counter }}. {{ item.name }}</td>
+                                    <td style="text-align: center;">{{ item.quantity }}</td>
+                                    <td style="text-align: right;">{{ item.unit_price|floatformat:2|intcomma }}</td>
+                                    {% if gst_type != 'NO_GST' %}
+                                    <td style="text-align: right;">{{ item.gst_percentage }}%</td>
+                                    {% endif %}
+                                    <td style="text-align: right;">{{ item.total_amount|floatformat:2|intcomma }}</td>
+                                </tr>
+                                {% endfor %}
+                                <tr>
+                                    <td colspan="{% if gst_type != 'NO_GST' %}4{% else %}3{% endif %}" style="text-align: right;">Basic Amount</td>
+                                    <td style="text-align: right;">Rs. {{ basic_amount|floatformat:2|intcomma }}</td>
+                                </tr>
+                                {% if gst_amount > 0 %}
+                                <tr>
+                                    <td colspan="{% if gst_type != 'NO_GST' %}4{% else %}3{% endif %}" style="text-align: right;">{{ gst_label }}</td>
+                                    <td style="text-align: right;">Rs. {{ gst_amount|floatformat:2|intcomma }}</td>
+                                </tr>
+                                {% endif %}
+                                {% if extra_tax_amount > 0 %}
+                                <tr>
+                                    <td colspan="{% if gst_type != 'NO_GST' %}4{% else %}3{% endif %}" style="text-align: right;">{{ extra_tax_label }}</td>
+                                    <td style="text-align: right;">Rs. {{ extra_tax_amount|floatformat:2|intcomma }}</td>
+                                </tr>
+                                {% endif %}
+                                <tr>
+                                    <td colspan="{% if gst_type != 'NO_GST' %}4{% else %}3{% endif %}" style="text-align: right; font-weight: 700;">Total Amount</td>
+                                    <td style="text-align: right; font-weight: 700;">Rs. {{ total_amount|floatformat:2|intcomma }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        {% else %}
                         <table class="amount-table">
                             <tr>
                                 <td style="width: 55%;">Basic Amount</td>
                                 <td style="width: 45%;">Rs. {{ basic_amount|floatformat:2|intcomma }}</td>
                             </tr>
+                            {% if gst_amount > 0 %}
                             <tr>
-                                <td>GST Amount</td>
+                                <td>{{ gst_label }}</td>
                                 <td>Rs. {{ gst_amount|floatformat:2|intcomma }}</td>
                             </tr>
+                            {% endif %}
+                            {% if extra_tax_amount > 0 %}
+                            <tr>
+                                <td>{{ extra_tax_label }}</td>
+                                <td>Rs. {{ extra_tax_amount|floatformat:2|intcomma }}</td>
+                            </tr>
+                            {% endif %}
                             <tr>
                                 <td style="font-weight: 700;">Total Amount</td>
                                 <td style="font-weight: 700;">Rs. {{ total_amount|floatformat:2|intcomma }}</td>
                             </tr>
                         </table>
+                        {% endif %}
 
                         {% if page1_notes_html %}
                         <div>{{ page1_notes_html|safe }}</div>

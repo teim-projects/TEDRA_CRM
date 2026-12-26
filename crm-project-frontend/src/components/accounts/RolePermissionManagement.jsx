@@ -57,6 +57,11 @@ export const SYSTEM_MODULES = [
     description: "Manage staff accounts, credentials, and operational roles",
   },
   {
+    key: "branches",
+    name: "Branch Management",
+    description: "Manage company branches, offices, contacts, and tax details",
+  },
+  {
     key: "billing",
     name: "Billing & Bank Master",
     description: "Manage bank accounts, IFSC, UPI IDs, and QR code details",
@@ -131,7 +136,7 @@ const getDefaultPermissionsForRole = (roleName = "") => {
         delete: false,
       };
     } else {
-      const isSystemAdminMod = mod.key === "accounts" || mod.key === "roles" || mod.key === "technicians";
+      const isSystemAdminMod = mod.key === "accounts" || mod.key === "branches" || mod.key === "roles" || mod.key === "technicians";
       permissions[mod.key] = {
         view: !isSystemAdminMod,
         create: false,

@@ -133,6 +133,14 @@ class Customer(models.Model):
         related_name='customer_sales',
         verbose_name="Sales Executive"
     )
+    branch = models.ForeignKey(
+        'api.BranchManagement',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='customers',
+        verbose_name="Branch"
+    )
     amc_start_date = models.DateField(blank=True, null=True, verbose_name="AMC Start Date")
     amc_end_date = models.DateField(blank=True, null=True, verbose_name="AMC End Date")
     customer_status = models.CharField(
@@ -240,6 +248,14 @@ class lead_management(models.Model):
         null=True, 
         related_name='assigned_leads',
         verbose_name="Assigned Executive"
+    )
+    branch = models.ForeignKey(
+        'api.BranchManagement',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='leads',
+        verbose_name="Branch"
     )
     followup_date = models.DateField(blank=True, null=True, verbose_name="Follow-up Date")
     last_followup_date = models.DateField(blank=True, null=True, verbose_name="Last Follow-up Date")
@@ -642,6 +658,50 @@ class Project(models.Model):
         blank=True,
         null=True,
         verbose_name="Project Value"
+    )
+    GST_TYPE_CHOICES = [
+        ("CGST_SGST", "CGST + SGST"),
+        ("IGST", "IGST"),
+        ("NO_GST", "No GST"),
+    ]
+    gst_type = models.CharField(
+        max_length=20,
+        choices=GST_TYPE_CHOICES,
+        default="CGST_SGST",
+        blank=True,
+        verbose_name="GST Type"
+    )
+    has_extra_tax = models.BooleanField(
+        default=False,
+        verbose_name="Add GST / Extra Tax"
+    )
+    tax_type = models.CharField(
+        max_length=100,
+        blank=True,
+        default='',
+        verbose_name="Tax Type"
+    )
+    tax_mode = models.CharField(
+        max_length=20,
+        blank=True,
+        default='percentage',
+        verbose_name="Tax Mode"
+    )
+    tax_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Tax Rate / Amount"
+    )
+    tax_amount = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=0.00,
+        blank=True,
+        null=True,
+        verbose_name="Calculated Tax Amount"
     )
     project_scope_requirements = models.TextField(blank=True, null=True, verbose_name="Project Scope / Requirements")
     technicians = models.ManyToManyField(

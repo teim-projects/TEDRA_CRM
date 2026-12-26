@@ -1106,23 +1106,50 @@ export default function CustomerDetailView({
 
   if (!customer) return null;
 
-  // Helper to resolve product names
-  const resolveProducts = (productPurchased) => {
-    if (!productPurchased) return [];
-    if (Array.isArray(productPurchased)) {
-      return productPurchased.map((item) => {
+  // Helper to resolve product names / items cleanly
+  const resolveProducts = (rawList) => {
+    if (!rawList) return [];
+    const arr = Array.isArray(rawList) ? rawList : [rawList];
+    return arr
+      .map((item) => {
         if (typeof item === "object" && item !== null) {
-          return item.name || item.product_name || item.title || JSON.stringify(item);
+          const name = item.name || item.product || item.product_name || item.title || "";
+          if (!name) return "";
+          const qty = Number(item.quantity || 0);
+          const price = Number(item.price || 0);
+          if (qty > 1 || price > 0) {
+            return `${name}${qty > 1 ? ` ×${qty}` : ""}${price > 0 ? ` · ₹${price.toLocaleString("en-IN")}` : ""}`;
+          }
+          return name;
         }
         if (productList.length > 0) {
           const match = productList.find((p) => String(p.id) === String(item));
           if (match) return match.name;
         }
-        return String(item);
-      });
-    }
-    return [String(productPurchased)];
+        return String(item || "").trim();
+      })
+      .filter(Boolean);
   };
+
+  const getSiteProductsDisplay = (site) => {
+    if (!site) return [];
+    const raw =
+      Array.isArray(site.product_items) && site.product_items.length > 0
+        ? site.product_items
+        : site.products;
+    return resolveProducts(raw);
+  };
+
+  const displayedOverviewProducts = (() => {
+    if (selectedSite) {
+      return getSiteProductsDisplay(selectedSite);
+    }
+    const fromSites = visibleSites.flatMap((s) => getSiteProductsDisplay(s));
+    if (fromSites.length > 0) {
+      return Array.from(new Set(fromSites));
+    }
+    return resolveProducts(customer.product_purchased);
+  })();
 
   // Helper for Status badge color
   const getCustomerStatusBadge = (status) => {
@@ -1479,13 +1506,13 @@ export default function CustomerDetailView({
             }`}
           >
             <span className="text-[10px] text-slate-400 font-medium block uppercase tracking-wider">
-              Project & Commercial
+              Projects
             </span>
             <span className="text-xs sm:text-[13px] font-bold text-slate-900 block mt-0.5">
-              {customer.project_value ? `₹${parseFloat(customer.project_value).toLocaleString("en-IN")}` : "—"}
+              {visibleProjects.length} {visibleProjects.length === 1 ? "Project" : "Projects"}
             </span>
             <span className="text-[10px] text-slate-500 font-normal block mt-0.5 truncate">
-              {visibleProjects.length} project(s) · {customer.payment_terms_display || customer.payment_terms || "Credit"}
+              Click to view customer projects
             </span>
           </div>
 
@@ -1722,6 +1749,13 @@ export default function CustomerDetailView({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 py-1">
+                  <span className="text-slate-400 font-normal text-[11px]">Branch</span>
+                  <span className="col-span-2 text-slate-700 font-medium text-[11px]">
+                    {customer.branch_details?.name || customer.branch_name || "—"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 py-1">
                   <span className="text-slate-400 font-normal text-[11px]">GST Number</span>
                   <span className="col-span-2 text-slate-800 font-mono font-medium text-[11px]">
                     {customer.gst_number || "—"}
@@ -1747,22 +1781,8 @@ export default function CustomerDetailView({
               <div className="space-y-5">
                 <div className="bg-slate-50/50 rounded-xl p-5 border border-slate-200/80 space-y-3.5">
                   <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200/70 pb-1.5">
-                    Commercial & Contract Terms
+                    Account & Coverage Details
                   </h3>
-
-                  <div className="grid grid-cols-3 gap-2 py-1">
-                    <span className="text-slate-400 font-normal text-[11px]">Payment Terms</span>
-                    <span className="col-span-2 text-slate-800 font-medium text-[11px] capitalize">
-                      {customer.payment_terms_display || customer.payment_terms || "—"}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 py-1">
-                    <span className="text-slate-400 font-normal text-[11px]">Project Value</span>
-                    <span className="col-span-2 text-emerald-700 font-bold text-xs">
-                      {customer.project_value ? `₹${parseFloat(customer.project_value).toLocaleString("en-IN")}` : "—"}
-                    </span>
-                  </div>
 
                   <div className="grid grid-cols-3 gap-2 py-1">
                     <span className="text-slate-400 font-normal text-[11px]">Sales Executive</span>
@@ -1783,10 +1803,12 @@ export default function CustomerDetailView({
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 py-1">
-                    <span className="text-slate-400 font-normal text-[11px]">Products Purchased</span>
+                    <span className="text-slate-400 font-normal text-[11px]">
+                      {selectedSite ? "Site Products" : "Products Purchased"}
+                    </span>
                     <div className="col-span-2 flex flex-wrap gap-1">
-                      {resolveProducts(customer.product_purchased).length > 0 ? (
-                        resolveProducts(customer.product_purchased).map((prod, idx) => (
+                      {displayedOverviewProducts.length > 0 ? (
+                        displayedOverviewProducts.map((prod, idx) => (
                           <span
                             key={idx}
                             className="bg-sky-50 text-sky-700 border border-sky-100 text-[10px] px-2 py-0.5 rounded-full font-medium"
@@ -1795,7 +1817,9 @@ export default function CustomerDetailView({
                           </span>
                         ))
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-400">
+                          {selectedSite ? `No products added for ${selectedSite.name}` : "—"}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -2235,20 +2259,30 @@ export default function CustomerDetailView({
                           )}
 
                           {/* Products Installed (if any) */}
-                          {Array.isArray(site.products) && site.products.length > 0 && (
+                          {((Array.isArray(site.product_items) && site.product_items.length > 0) ||
+                            (Array.isArray(site.products) && site.products.length > 0)) && (
                             <div className="space-y-0.5 pt-1 border-t border-slate-100">
                               <span className="text-[9px] font-semibold text-slate-400 block uppercase tracking-wider">
                                 Products:
                               </span>
                               <div className="flex flex-wrap gap-1">
-                                {site.products.map((prod, pIdx) => (
-                                  <span
-                                    key={pIdx}
-                                    className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-slate-100 text-slate-700 border border-slate-200/60"
-                                  >
-                                    {prod}
-                                  </span>
-                                ))}
+                                {(Array.isArray(site.product_items) && site.product_items.length > 0
+                                  ? site.product_items
+                                  : site.products
+                                ).map((prod, pIdx) => {
+                                  const label =
+                                    typeof prod === "object" && prod !== null
+                                      ? `${prod.name || prod.product || "-"}${prod.quantity > 1 ? ` ×${prod.quantity}` : ""}${Number(prod.price) > 0 ? ` · ₹${Number(prod.price).toLocaleString("en-IN")}` : ""}`
+                                      : String(prod);
+                                  return (
+                                    <span
+                                      key={pIdx}
+                                      className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-slate-100 text-slate-700 border border-slate-200/60"
+                                    >
+                                      {label}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}

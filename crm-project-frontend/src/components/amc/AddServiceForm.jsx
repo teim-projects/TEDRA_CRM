@@ -7,7 +7,7 @@ import LocationPickerModal from "../common/LocationPickerModal";
 import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import ExtraTaxSection from "../common/ExtraTaxSection";
 import ProductPricingEditor, {
-  calculateProductItemsTotal,
+  computeProductItemsGstSummary,
   computeTaxSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
@@ -36,6 +36,7 @@ export default function AddServiceForm({
     amc_contract: "",
     equipment: "",
     serial_number: "",
+    gst_type: "CGST_SGST",
     amc_type: "comprehensive",
     has_extra_tax: false,
     tax_type: "",
@@ -145,6 +146,7 @@ export default function AddServiceForm({
         amc_contract: service.amc_contract || service.amc_contract_details?.id || "",
         equipment: service.equipment || service.project_details?.project_name || service.project_details?.product || "",
         serial_number: service.serial_number || service.project_details?.project_code || "",
+        gst_type: service.gst_type || "CGST_SGST",
         amc_type: service.amc_type || "comprehensive",
         has_extra_tax: Boolean(
           service.has_extra_tax ||
@@ -194,7 +196,8 @@ export default function AddServiceForm({
             service.amc_contract_details?.product ||
             service.project_details?.product ||
             "",
-          products
+          products,
+          { includeGst: true }
         )
       );
     } else if (initialCustomer || effectiveInitialAmc || initialProject) {
@@ -234,6 +237,7 @@ export default function AddServiceForm({
           effectiveInitialAmc?.product ||
           "",
         serial_number: initialProject?.project_code || effectiveInitialAmc?.contract_id || "",
+        gst_type: initialProject?.gst_type || effectiveInitialAmc?.gst_type || "CGST_SGST",
         amc_type: effectiveInitialAmc?.amc_type || "comprehensive",
         has_extra_tax: false,
         tax_type: "",
@@ -266,7 +270,8 @@ export default function AddServiceForm({
             effectiveInitialAmc?.product ||
             initialCustomer?.product_purchased ||
             "",
-          products
+          products,
+          { includeGst: true }
         )
       );
     } else {
@@ -277,6 +282,7 @@ export default function AddServiceForm({
         amc_contract: "",
         equipment: "",
         serial_number: "",
+        gst_type: "CGST_SGST",
         amc_type: "comprehensive",
         has_extra_tax: false,
         tax_type: "",
@@ -332,15 +338,18 @@ export default function AddServiceForm({
       const updated = { ...prev, [name]: nextVal };
 
       if (name === "has_extra_tax" || name === "tax_mode" || name === "tax_value") {
-        const productsTotal = calculateProductItemsTotal(productItems);
-        if (productsTotal > 0) {
-          const { totalWithTax } = computeTaxSummary(
+        const { subtotal, gstTotal } = computeProductItemsGstSummary(
+          productItems,
+          updated.gst_type
+        );
+        if (subtotal > 0 || gstTotal > 0) {
+          const { taxAmount: extraAmt } = computeTaxSummary(
             productItems,
             updated.has_extra_tax,
             updated.tax_mode,
             updated.tax_value
           );
-          updated.service_cost = String(totalWithTax);
+          updated.service_cost = String(Math.round((subtotal + gstTotal + extraAmt) * 100) / 100);
         }
       }
 
@@ -431,21 +440,48 @@ export default function AddServiceForm({
     });
   }, [techniciansList]);
 
-  const handleProductItemsChange = (nextItems, nextTotal) => {
+  const handleGstTypeChange = (nextGstType) => {
+    setFormData((prev) => {
+      const { subtotal, gstTotal } = computeProductItemsGstSummary(
+        productItems,
+        nextGstType
+      );
+      const { taxAmount: extraAmt } = computeTaxSummary(
+        productItems,
+        prev.has_extra_tax,
+        prev.tax_mode,
+        prev.tax_value
+      );
+      const combined = Math.round((subtotal + gstTotal + extraAmt) * 100) / 100;
+      return {
+        ...prev,
+        gst_type: nextGstType,
+        service_cost:
+          subtotal > 0 || gstTotal > 0 || extraAmt > 0 ? String(combined) : prev.service_cost,
+      };
+    });
+  };
+
+  const handleProductItemsChange = (nextItems) => {
     setProductItems(nextItems);
     const names = nextItems.map((it) => it.name).filter(Boolean).join(", ");
     setFormData((prev) => {
-      const { taxAmount, totalWithTax } = computeTaxSummary(
+      const { subtotal, gstTotal } = computeProductItemsGstSummary(
+        nextItems,
+        prev.gst_type
+      );
+      const { taxAmount: extraAmt } = computeTaxSummary(
         nextItems,
         prev.has_extra_tax,
         prev.tax_mode,
         prev.tax_value
       );
+      const combined = Math.round((subtotal + gstTotal + extraAmt) * 100) / 100;
       return {
         ...prev,
         equipment: names || prev.equipment,
         service_cost:
-          nextTotal > 0 || taxAmount > 0 ? String(totalWithTax) : prev.service_cost,
+          subtotal > 0 || gstTotal > 0 || extraAmt > 0 ? String(combined) : prev.service_cost,
       };
     });
   };
@@ -501,27 +537,34 @@ export default function AddServiceForm({
 
     setSaving(true);
     try {
-      const cleanItems = sanitizeProductItemsForPayload(productItems);
+      const cleanItems = sanitizeProductItemsForPayload(productItems, {
+        includeGst: true,
+        gstType: formData.gst_type,
+      });
       const itemNames = cleanItems.map((it) => it.name).filter(Boolean).join(", ");
-      const { taxAmount } = computeTaxSummary(
+      const { gstTotal } = computeProductItemsGstSummary(cleanItems, formData.gst_type);
+      const { taxAmount: extraTaxAmt } = computeTaxSummary(
         cleanItems,
         formData.has_extra_tax,
         formData.tax_mode,
         formData.tax_value,
         formData.service_cost
       );
+      const combinedTaxAmount =
+        Math.round((gstTotal + (formData.has_extra_tax ? extraTaxAmt : 0)) * 100) / 100;
       const payload = {
         customer: Number(formData.customer),
         site: formData.site ? Number(formData.site) : null,
         project: formData.project ? Number(formData.project) : null,
         service_category: "single_service",
         amc_contract: formData.amc_contract ? Number(formData.amc_contract) : null,
+        gst_type: formData.gst_type || "CGST_SGST",
         amc_type: formData.amc_type || "comprehensive",
         has_extra_tax: Boolean(formData.has_extra_tax),
         tax_type: formData.has_extra_tax ? (formData.tax_type || "").trim() : "",
         tax_mode: formData.has_extra_tax ? formData.tax_mode || "percentage" : "percentage",
         tax_value: formData.has_extra_tax ? Math.max(0, parseFloat(formData.tax_value) || 0) : 0,
-        tax_amount: formData.has_extra_tax ? taxAmount : 0,
+        tax_amount: combinedTaxAmount,
         service_type: formData.service_type,
         service_date: formData.service_date,
         completion_date: formData.completion_date || null,
@@ -881,6 +924,9 @@ export default function AddServiceForm({
                   value={productItems}
                   onChange={handleProductItemsChange}
                   label="Products & Pricing"
+                  showGst={true}
+                  gstType={formData.gst_type}
+                  onGstTypeChange={handleGstTypeChange}
                 />
               </div>
 
@@ -909,6 +955,7 @@ export default function AddServiceForm({
                 taxValue={formData.tax_value}
                 productItems={productItems}
                 fallbackBase={formData.service_cost}
+                gstAmount={computeProductItemsGstSummary(productItems, formData.gst_type).gstTotal}
                 onChange={handleChange}
                 entityLabel="Service"
                 datalistId="service-tax-type-suggestions"

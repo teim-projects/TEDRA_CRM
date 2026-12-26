@@ -96,10 +96,12 @@ export default function ProjectDetailView({
   const [issueModalMode, setIssueModalMode] = useState("REQUEST"); // "ISSUE" | "REQUEST"
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [savedProductItems, setSavedProductItems] = useState(null);
+  const [savedGstType, setSavedGstType] = useState(null);
 
   useEffect(() => {
     setSavedProductItems(null);
-  }, [project?.id, project?.product_items]);
+    setSavedGstType(null);
+  }, [project?.id, project?.product_items, project?.gst_type]);
 
   useEffect(() => {
     if (!BASE_API || !token) return;
@@ -113,10 +115,17 @@ export default function ProjectDetailView({
       .catch(() => {});
   }, [BASE_API, token]);
 
-  const handleSaveProductPricing = async (cleanItems, totalAmount) => {
+  const handleSaveProductPricing = async (cleanItems, totalAmount, meta = {}) => {
+    const nextGstType = meta?.gstType || savedGstType || project?.gst_type || "CGST_SGST";
+    const gstTotal =
+      meta?.gstSummary?.gstTotal !== undefined
+        ? meta.gstSummary.gstTotal
+        : 0;
     const payload = {
       product_items: cleanItems,
       product: cleanItems.map((it) => it.name),
+      gst_type: nextGstType,
+      tax_amount: gstTotal,
       ...(totalAmount > 0 ? { project_value: totalAmount } : {}),
     };
     const res = await fetch(`${BASE_API}/lead/projects/${project.id}/`, {
@@ -133,6 +142,7 @@ export default function ProjectDetailView({
     }
     const updated = await res.json();
     setSavedProductItems(updated.product_items || cleanItems);
+    setSavedGstType(updated.gst_type || nextGstType);
     if (typeof onProjectUpdated === "function") {
       onProjectUpdated(updated);
     }
@@ -1472,6 +1482,8 @@ export default function ProjectDetailView({
               valueLabel="Products Total"
               showDlp={true}
               defaultDlpStartDate={project?.expected_to_go_live || project?.start_date || ""}
+              showGst={true}
+              gstType={savedGstType ?? project?.gst_type ?? "CGST_SGST"}
             />
 
             {/* CARD 3: AMC & Warranty Status */}

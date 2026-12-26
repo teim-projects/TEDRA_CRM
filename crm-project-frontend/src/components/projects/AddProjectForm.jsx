@@ -5,6 +5,7 @@ import AsyncSearchSelect from "../common/AsyncSearchSelect";
 import { MdClose } from "react-icons/md";
 import { useUserRole } from "../../hooks/useAuth";
 import ProductPricingEditor, {
+  computeProductItemsGstSummary,
   normalizeProductItemsForForm,
   sanitizeProductItemsForPayload,
 } from "../common/ProductPricingEditor";
@@ -68,6 +69,10 @@ export default function AddProjectForm({
     priority: "medium",
     project_executive: "",
     project_value: "",
+    has_extra_tax: false,
+    tax_type: "GST",
+    tax_mode: "percentage",
+    tax_value: "",
     project_scope_requirements: "",
   });
 
@@ -155,14 +160,27 @@ export default function AddProjectForm({
         priority: project.priority || "medium",
         project_executive: project.project_executive || "",
         project_value: project.project_value ? String(project.project_value) : "",
+        gst_type: project.gst_type || "CGST_SGST",
         project_scope_requirements: project.project_scope_requirements || "",
       });
 
       setProductItems(
-        normalizeProductItemsForForm(project.product_items, project.product, products)
+        normalizeProductItemsForForm(project.product_items, project.product, products, {
+          includeGst: true,
+        })
       );
     } else if (initialSite) {
       const parentCust = initialSite.customer || initialCustomer?.id || "";
+      const initSiteItems = normalizeProductItemsForForm(
+        initialSite.product_items,
+        initialSite.products,
+        products,
+        { includeGst: true }
+      );
+      const { grandTotal: initSiteGstTotal } = computeProductItemsGstSummary(
+        initSiteItems,
+        "CGST_SGST"
+      );
       setFormData({
         customer: parentCust ? String(parentCust) : "",
         site: String(initialSite.id),
@@ -176,14 +194,11 @@ export default function AddProjectForm({
         project_stage: "order_confirmed",
         priority: "medium",
         project_executive: initialCustomer?.sales_executive || initialCustomer?.sales_executive_details?.id || (!isAdmin && userInfo?.id ? userInfo.id : ""),
-        project_value: initialSite.amount ? String(initialSite.amount) : "",
+        project_value: initSiteGstTotal > 0 ? String(initSiteGstTotal) : (initialSite.amount ? String(initialSite.amount) : ""),
+        gst_type: "CGST_SGST",
         project_scope_requirements: `Deployment & installation for site: ${initialSite.name}. Address: ${[initialSite.address, initialSite.city, initialSite.state, initialSite.pincode].filter(Boolean).join(", ")}`,
       });
-      if (Array.isArray(initialSite.products) && initialSite.products.length > 0) {
-        setProductItems(normalizeProductItemsForForm([], initialSite.products, products));
-      } else {
-        setProductItems([]);
-      }
+      setProductItems(initSiteItems);
     } else if (initialCustomer) {
       setFormData({
         customer: initialCustomer.id || "",
@@ -199,10 +214,13 @@ export default function AddProjectForm({
         priority: "medium",
         project_executive: initialCustomer.sales_executive || initialCustomer.sales_executive_details?.id || (!isAdmin && userInfo?.id ? userInfo.id : ""),
         project_value: initialCustomer.project_value !== undefined && initialCustomer.project_value !== null ? String(initialCustomer.project_value) : "",
+        gst_type: "CGST_SGST",
         project_scope_requirements: initialCustomer.remarks || initialCustomer.requirement_details || "",
       });
       const custProds = initialCustomer.product_purchased || initialCustomer.product_purchased_list || [];
-      setProductItems(normalizeProductItemsForForm([], custProds, products));
+      setProductItems(
+        normalizeProductItemsForForm([], custProds, products, { includeGst: true })
+      );
     } else {
       setFormData({
         customer: "",
@@ -218,6 +236,7 @@ export default function AddProjectForm({
         priority: "medium",
         project_executive: !isAdmin && userInfo?.id ? userInfo.id : "",
         project_value: "",
+        gst_type: "CGST_SGST",
         project_scope_requirements: "",
       });
       setProductItems([]);
@@ -233,15 +252,16 @@ export default function AddProjectForm({
   }, [formData.site, customerSites, initialSite]);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name, type, checked, value } = e.target;
+    const nextVal = type === "checkbox" ? checked : value;
 
     // If customer dropdown is changed manually, auto-populate matching customer data
-    if (name === "customer" && value) {
-      const foundCustomer = customers.find((c) => String(c.id) === String(value));
+    if (name === "customer" && nextVal) {
+      const foundCustomer = customers.find((c) => String(c.id) === String(nextVal));
       if (foundCustomer) {
         setFormData((prev) => ({
           ...prev,
-          customer: value,
+          customer: nextVal,
           site: "",
           project_executive: prev.project_executive || foundCustomer.sales_executive || foundCustomer.sales_executive_details?.id || "",
           project_value: prev.project_value || (foundCustomer.project_value ? String(foundCustomer.project_value) : ""),
@@ -249,21 +269,38 @@ export default function AddProjectForm({
         }));
         if (productItems.length === 0 && (foundCustomer.product_purchased || foundCustomer.product_purchased_list)) {
           const prods = foundCustomer.product_purchased || foundCustomer.product_purchased_list;
-          setProductItems(normalizeProductItemsForForm([], prods, products));
+          setProductItems(normalizeProductItemsForForm([], prods, products, { includeGst: true }));
         }
         return;
       }
     }
 
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: nextVal }));
   };
 
-  const handleProductItemsChange = (nextItems, nextTotal) => {
+  const handleGstTypeChange = (nextGstType) => {
+    setFormData((prev) => {
+      const { subtotal, grandTotal } = computeProductItemsGstSummary(productItems, nextGstType);
+      return {
+        ...prev,
+        gst_type: nextGstType,
+        project_value: subtotal > 0 ? String(grandTotal) : prev.project_value,
+      };
+    });
+  };
+
+  const handleProductItemsChange = (nextItems) => {
     setProductItems(nextItems);
-    setFormData((prev) => ({
-      ...prev,
-      project_value: nextTotal > 0 ? String(nextTotal) : prev.project_value,
-    }));
+    setFormData((prev) => {
+      const { subtotal, grandTotal } = computeProductItemsGstSummary(
+        nextItems,
+        prev.gst_type
+      );
+      return {
+        ...prev,
+        project_value: subtotal > 0 || grandTotal > 0 ? String(grandTotal) : prev.project_value,
+      };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -277,11 +314,15 @@ export default function AddProjectForm({
     setLoading(true);
 
     try {
-      const cleanItems = sanitizeProductItemsForPayload(productItems);
+      const cleanItems = sanitizeProductItemsForPayload(productItems, {
+        includeGst: true,
+        gstType: formData.gst_type,
+      });
       const productNames = cleanItems.map((it) => it.name);
       const dlpStarts = cleanItems.map((it) => it.dlp_start_date).filter(Boolean).sort();
       const dlpEnds = cleanItems.map((it) => it.dlp_end_date).filter(Boolean).sort();
       const dlpDurations = [...new Set(cleanItems.map((it) => it.dlp_duration_months).filter(Boolean))];
+      const { gstTotal } = computeProductItemsGstSummary(cleanItems, formData.gst_type);
       const payload = {
         ...formData,
         customer: parseInt(formData.customer, 10),
@@ -289,6 +330,8 @@ export default function AddProjectForm({
         project_executive: formData.project_executive ? parseInt(formData.project_executive, 10) : null,
         product: productNames,
         product_items: cleanItems,
+        gst_type: formData.gst_type || "CGST_SGST",
+        tax_amount: gstTotal,
         project_value: formData.project_value ? parseFloat(formData.project_value) : 0.0,
         start_date: formData.start_date || null,
         expected_to_go_live: formData.expected_to_go_live || null,
@@ -400,6 +443,7 @@ export default function AddProjectForm({
                   const foundCustomer =
                     opt?.raw || customers.find((c) => String(c.id) === String(val));
                   if (val && foundCustomer) {
+                    const isCustomerChanging = String(formData.customer) !== String(val);
                     setFormData((prev) => ({
                       ...prev,
                       customer: val,
@@ -409,25 +453,22 @@ export default function AddProjectForm({
                         foundCustomer.sales_executive ||
                         foundCustomer.sales_executive_details?.id ||
                         "",
-                      project_value:
-                        prev.project_value ||
-                        (foundCustomer.project_value ? String(foundCustomer.project_value) : ""),
-                      project_scope_requirements:
-                        prev.project_scope_requirements ||
-                        foundCustomer.remarks ||
-                        foundCustomer.requirement_details ||
-                        "",
+                      project_value: isCustomerChanging
+                        ? ""
+                        : prev.project_value || "",
+                      project_scope_requirements: isCustomerChanging
+                        ? foundCustomer.remarks || foundCustomer.requirement_details || ""
+                        : prev.project_scope_requirements ||
+                          foundCustomer.remarks ||
+                          foundCustomer.requirement_details ||
+                          "",
                     }));
-                    if (
-                      productItems.length === 0 &&
-                      (foundCustomer.product_purchased || foundCustomer.product_purchased_list)
-                    ) {
-                      const prods =
-                        foundCustomer.product_purchased || foundCustomer.product_purchased_list;
-                      setProductItems(normalizeProductItemsForForm([], prods, products));
+                    if (isCustomerChanging) {
+                      setProductItems([]);
                     }
                   } else {
                     setFormData((prev) => ({ ...prev, customer: val, site: "" }));
+                    if (!project) setProductItems([]);
                   }
                 }}
                 isDisabled={!!initialCustomer || !!initialSite}
@@ -456,17 +497,38 @@ export default function AddProjectForm({
                     ]
                       .filter(Boolean)
                       .join(", ");
-                    setFormData((prev) => ({
-                      ...prev,
-                      site: sId,
-                      project_value: chosenSite.amount ? String(chosenSite.amount) : prev.project_value,
-                      project_scope_requirements: prev.project_scope_requirements || `Deployment & installation for site: ${chosenSite.name}. Address: ${fullSiteAddress}`,
-                    }));
-                    if (Array.isArray(chosenSite.products) && chosenSite.products.length > 0 && productItems.length === 0) {
-                      setProductItems(normalizeProductItemsForForm([], chosenSite.products, products));
-                    }
+                    const siteItems = normalizeProductItemsForForm(
+                      chosenSite.product_items,
+                      chosenSite.products,
+                      products,
+                      { includeGst: true }
+                    );
+                    const { grandTotal: siteGrandTotal } = computeProductItemsGstSummary(
+                      siteItems,
+                      formData.gst_type
+                    );
+                    const nextVal = siteGrandTotal > 0
+                      ? String(siteGrandTotal)
+                      : chosenSite.amount && parseFloat(chosenSite.amount) > 0
+                      ? String(chosenSite.amount)
+                      : "";
+                    setFormData((prev) => {
+                      const wasAutoScope =
+                        !prev.project_scope_requirements ||
+                        prev.project_scope_requirements.startsWith("Deployment & installation for site:");
+                      return {
+                        ...prev,
+                        site: sId,
+                        project_value: !project ? nextVal : (prev.project_value || nextVal),
+                        project_scope_requirements: wasAutoScope
+                          ? `Deployment & installation for site: ${chosenSite.name}. Address: ${fullSiteAddress}`
+                          : prev.project_scope_requirements,
+                      };
+                    });
+                    setProductItems(siteItems);
                   } else {
                     setFormData((prev) => ({ ...prev, site: sId }));
+                    if (!project) setProductItems([]);
                   }
                 }}
                 disabled={!formData.customer || loadingSites || !!initialSite}
@@ -558,6 +620,9 @@ export default function AddProjectForm({
                 label="Products & Pricing"
                 showDlp={true}
                 defaultDlpStartDate={formData.expected_to_go_live || formData.start_date || ""}
+                showGst={true}
+                gstType={formData.gst_type}
+                onGstTypeChange={handleGstTypeChange}
               />
             </div>
           </div>
